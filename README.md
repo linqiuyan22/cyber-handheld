@@ -11,7 +11,7 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/license-MIT-E7C986?style=flat-square&labelColor=0D1E35" alt="MIT License"/>
-  <img src="https://img.shields.io/badge/python-3.10+-56AFA5?style=flat-square&labelColor=0D1E35" alt="Python 3.10+"/>
+  <img src="https://img.shields.io/badge/python-3.10--3.12-56AFA5?style=flat-square&labelColor=0D1E35" alt="Python 3.10-3.12"/>
   <img src="https://img.shields.io/badge/screencap-11ms_IPC-E7C986?style=flat-square&labelColor=0D1E35" alt="11ms IPC"/>
   <img src="https://img.shields.io/badge/GPU_OCR-360ms_DML-56AFA5?style=flat-square&labelColor=0D1E35" alt="360ms DirectML OCR"/>
   <img src="https://img.shields.io/badge/tests-13_passing-56AFA5?style=flat-square&labelColor=0D1E35" alt="13 tests passing"/>
@@ -91,7 +91,7 @@
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/assets/demo-android-home.png" alt="MuMu 安卓桌面通用 inspect"/><br/><sub><b>通用安卓场景</b>：<code>play.py inspect</code> 直接识别模拟器桌面图标与文字（28 个元素），不绑定任何单一游戏</sub></td>
+    <td width="50%"><img src="docs/assets/demo-android-home.png" alt="MuMu 安卓桌面通用 inspect"/><br/><sub><b>通用安卓场景</b>：<code>play.py inspect</code> 直接识别模拟器桌面图标与文字，不绑定任何单一游戏</sub></td>
     <td width="50%"><img src="docs/assets/demo-arknights-06-battle.png" alt="明日方舟插件实机执行"/><br/><sub><b>游戏插件示例</b>：自动校验格子后交由 <code>MaaCore MumuExtras</code>（12–17 ms）执行；高难或新关建议先查攻略，再由家机写 <code>playbook</code> 复盘迭代</sub></td>
   </tr>
 </table>
@@ -157,7 +157,7 @@ python play.py serve --port 18765
 - **[MaaXYZ/MaaFramework](https://github.com/MaaXYZ/MaaFramework)** — 通用图像识别与模拟器控制框架
 - **[MaaAssistantArknights (MAA)](https://github.com/MaaAssistantArknights/MaaAssistantArknights)** — 明日方舟战斗执行、`MumuExtras` IPC 与 Copilot 协议
 - **[MaaXYZ/MaaMCP](https://github.com/MaaXYZ/MaaMCP)** & **[mansicer/MaaPilot](https://github.com/mansicer/MaaPilot)** — 将 MAA 封装为 MCP 与 Agent 基础设施的思路启发
-- **[Arknights-Tile-Pos](https://github.com/MaaAssistantArknights/MaaAssistantArknights)** / **[Kengxxiao/ArknightsGameData](https://github.com/Kengxxiao/ArknightsGameData)** — 关卡 3D 摄像机视角与地形数据
+- **[yuanyan3060/Arknights-Tile-Pos](https://github.com/yuanyan3060/Arknights-Tile-Pos)** / **[Kengxxiao/ArknightsGameData](https://github.com/Kengxxiao/ArknightsGameData)** — 关卡 3D 摄像机视角与地形数据
 - **[RapidAI/RapidOCR](https://github.com/RapidAI/RapidOCR)** — 开箱即用的 ONNX OCR（配合 DirectML 体验更佳）
 - **[PRTS.wiki](https://prts.wiki)**（鹰角森空岛资助）、**[prts.maa.plus](https://prts.maa.plus)**、**[Mooncell (fgo.wiki)](https://fgo.wiki)**、**[BWIKI](https://wiki.biligame.com)** — 开放的玩家攻略知识源
 - **[BAAI-Agents/Cradle](https://github.com/BAAI-Agents/Cradle)** — 实时游戏快慢双环与记忆架构启发
