@@ -1,11 +1,13 @@
-"""Render warm velvet-and-gold interlocked-emblem GitHub cover (1280x640 @ 2x).
+"""Render strictly grid-aligned velvet-and-gold GitHub cover (1280x640 @ 2x).
 
-Inspired by Reverse:1999 'RED And WHITE' horizontal editorial composition:
-  - Interlocked serif title emblem: Row 1 (`CYBER` + stacked `赛博掌机 / with You`) over Row 2 (`HANDHELD`).
-  - Zero overlap (verified mathematically via Playwright getBoundingClientRect).
-  - Every rendered text element >= 16px.
-  - Genuine cold-press cotton rag paper texture + warm candlelit / moonlit luminous lighting.
-  - Human-AI companion romance copy (zero corporate jargon).
+Design rules enforced programmatically via Playwright getBoundingClientRect():
+  - Unified left column grid (x = 88..636, exact 548px width):
+      * Row 1: `CYBER` flush-left + right-aligned pocket (`赛博掌机` 30px / `with You` 22px) flush-right to `HANDHELD`.
+      * Row 2: `HANDHELD` spanning exact column width.
+      * Filigree divider & romance copy lines strictly flush-left and <= right edge of `HANDHELD`.
+  - Zero overlapping text boxes; every rendered text element >= 16px.
+  - Zero floating clip-art daisy stickers — ornate filigree is anchored directly into structural frame corners.
+  - Authentic cold-press cotton rag paper texture + warm candlelit / moonlit lighting.
   - Strictly zero AI image generation. Zero hardcoded user paths.
 """
 from __future__ import annotations
@@ -139,48 +141,45 @@ def _mosaic_frieze(x: float, y: float, w: float, h: float, cols: int, rows: int)
     return "\n".join(parts)
 
 
-def _botanical_lily_accent(x: float, y: float, scale: float = 1.0, flip: int = 1) -> str:
-    """Delicate ivory-and-gold botanical blossom accent cradling the emblem (zero overlap on letters)."""
+def _corner_filigree(x: float, y: float, sx: int, sy: int, size: float = 34.0) -> str:
+    """Architectural Art-Deco filigree scroll anchored directly to a structural border corner."""
     return f"""
-    <g transform="translate({x},{y}) scale({scale * flip},{scale})">
-      <path d="M 0,0 C -18,-10 -34,-26 -38,-48" fill="none" stroke="#E0C08A" stroke-width="1.35" stroke-opacity="0.72" stroke-linecap="round"/>
-      <path d="M -18,-16 C -30,-16 -38,-22 -36,-28 C -30,-30 -22,-24 -18,-16 Z" fill="#C9A86F" fill-opacity="0.40" stroke="#E6C994" stroke-width="0.8"/>
-      <path d="M -28,-32 C -42,-36 -48,-46 -42,-50 C -34,-50 -28,-42 -28,-32 Z" fill="#F6EEE0" fill-opacity="0.82"/>
-      <!-- Soft 5-petal ivory blossom -->
-      <g transform="translate(-38,-50) rotate(-18)">
-        <ellipse cx="0" cy="-9" rx="4.2" ry="8.5" fill="#FAF2E4" fill-opacity="0.90"/>
-        <ellipse cx="8" cy="-3" rx="4.0" ry="8.0" transform="rotate(68 8 -3)" fill="#F1E2CA" fill-opacity="0.88"/>
-        <ellipse cx="-8" cy="-3" rx="4.0" ry="8.0" transform="rotate(-68 -8 -3)" fill="#F1E2CA" fill-opacity="0.88"/>
-        <ellipse cx="5" cy="7" rx="3.8" ry="7.4" transform="rotate(142 5 7)" fill="#EAD6B6" fill-opacity="0.84"/>
-        <ellipse cx="-5" cy="7" rx="3.8" ry="7.4" transform="rotate(-142 -5 7)" fill="#EAD6B6" fill-opacity="0.84"/>
-        <circle cx="0" cy="0" r="2.8" fill="#C8935E"/>
-      </g>
-      <circle cx="-12" cy="-22" r="2.0" fill="#FFE6B8" fill-opacity="0.86"/>
-      <circle cx="-30" cy="-10" r="1.5" fill="#F6EEE0" fill-opacity="0.72"/>
+    <g transform="translate({x},{y}) scale({sx},{sy})">
+      <path d="M 0,{size:.1f} V 0 H {size:.1f}" fill="none" stroke="#E4C68E" stroke-width="1.35" stroke-opacity="0.82"/>
+      <path d="M 6,{size * 0.72:.1f} C 6,{size * 0.30:.1f} {size * 0.30:.1f},6 {size * 0.72:.1f},6" fill="none" stroke="#E4C68E" stroke-width="0.85" stroke-opacity="0.56"/>
+      <polygon points="0,-4 4,0 0,4 -4,0" fill="#6B242E" stroke="#EBCFA0" stroke-width="1.05" transform="translate(8,8)"/>
+      <circle cx="{size:.1f}" cy="0" r="1.6" fill="#FFE9BE" fill-opacity="0.80"/>
+      <circle cx="0" cy="{size:.1f}" r="1.6" fill="#FFE9BE" fill-opacity="0.80"/>
     </g>
     """
 
 
 def _render_html(font_css: str) -> str:
-    # Right ornate vertical art card (inspired directly by RED And WHITE's right card)
-    px, py, pw, ph = 762, 46, 462, 548
-    frieze_h = 104
-    frieze_y = py + ph - frieze_h  # 490
-    arch_cx = px + pw / 2  # 993
-    arch_rx = 180
-    arch_top_y = py + 240  # springline y=286 -> apex y=106
+    # Right ornate vertical art card
+    px, py, pw, ph = 758, 52, 456, 536
+    frieze_h = 100
+    frieze_y = py + ph - frieze_h  # 488
+    arch_cx = px + pw / 2  # 986
+    arch_rx = 178
+    arch_top_y = py + 236  # springline y=288 -> apex y=110
 
     mosaic = _mosaic_frieze(px, frieze_y, pw, frieze_h, cols=8, rows=2)
-    rays = _compass_rays(arch_cx, 232, 30, 148, 96)
+    rays = _compass_rays(arch_cx, 232, 30, 146, 94)
 
-    # Ornate corner filigree brackets around right vertical card
-    brackets = []
-    for (bx, by, sx, sy) in ((px - 8, py - 8, 1, 1), (px + pw + 8, py - 8, -1, 1), (px - 8, py + ph + 8, 1, -1), (px + pw + 8, py + ph + 8, -1, -1)):
-        brackets.append(
-            f'<path d="M {bx},{by + sy * 22} V {by} H {bx + sx * 22}" fill="none" stroke="#E4C68E" stroke-width="1.35" stroke-opacity="0.82"/>'
-            f'<circle cx="{bx + sx * 8}" cy="{by + sy * 8}" r="1.8" fill="#FFE9BE" fill-opacity="0.86"/>'
-        )
-    brackets_svg = "\n".join(brackets)
+    # Outer gallery border anchored corner filigree (replaces floating stickers)
+    outer_corners = "\n".join([
+        _corner_filigree(28, 28, 1, 1, 32),
+        _corner_filigree(1252, 28, -1, 1, 32),
+        _corner_filigree(28, 612, 1, -1, 32),
+        _corner_filigree(1252, 612, -1, -1, 32),
+    ])
+    # Card frame corner brackets integrated cleanly onto card perimeter
+    card_corners = "\n".join([
+        _corner_filigree(px - 8, py - 8, 1, 1, 24),
+        _corner_filigree(px + pw + 8, py - 8, -1, 1, 24),
+        _corner_filigree(px - 8, py + ph + 8, 1, -1, 24),
+        _corner_filigree(px + pw + 8, py + ph + 8, -1, -1, 24),
+    ])
 
     return f"""<!DOCTYPE html>
 <html lang="zh-CN">
@@ -200,7 +199,7 @@ def _render_html(font_css: str) -> str:
     position: relative;
     width: 1280px; height: 640px; overflow: hidden;
     background:
-      radial-gradient(ellipse 640px 460px at 30% 42%, rgba(164, 86, 82, 0.24) 0%, rgba(74, 28, 38, 0.16) 44%, transparent 78%),
+      radial-gradient(ellipse 640px 460px at 28% 44%, rgba(164, 86, 82, 0.24) 0%, rgba(74, 28, 38, 0.16) 44%, transparent 78%),
       radial-gradient(ellipse 520px 380px at 78% 28%, rgba(235, 196, 126, 0.18) 0%, transparent 72%),
       radial-gradient(ellipse 460px 340px at 14% 88%, rgba(96, 42, 52, 0.22) 0%, transparent 70%),
       linear-gradient(128deg, #120B0F 0%, #241218 46%, #1B1018 78%, #130D14 100%);
@@ -212,29 +211,25 @@ def _render_html(font_css: str) -> str:
     background: radial-gradient(ellipse 84% 84% at 50% 48%, transparent 50%, rgba(8, 4, 7, 0.56) 100%);
   }}
 
-  /* Left interlocked title emblem — modeled directly on RED And WHITE's unified graphic lockup */
+  /* Strict unified left column grid: x = 88 .. 635 (width = 547px matching HANDHELD exactly) */
   .hero-left {{
     position: absolute;
-    left: 92px; top: 148px; width: 610px;
+    left: 88px; top: 156px; width: 547px;
     z-index: 6;
-  }}
-  .emblem-box {{
-    position: relative;
     display: flex;
     flex-direction: column;
-    align-items: flex-start;
-    gap: 10px;
+    align-items: stretch;
   }}
   .emblem-row1 {{
     display: flex;
-    align-items: flex-end;
-    gap: 32px;
+    align-items: stretch;
+    justify-content: space-between;
     width: 100%;
   }}
   .foil-word {{
     font-family: 'GloockSerif', Georgia, serif;
     font-weight: 400;
-    line-height: 0.94;
+    line-height: 0.90;
     letter-spacing: 0.02em;
     background: linear-gradient(172deg, #FFFBF2 0%, #F4E4C6 44%, #DFB37B 82%, #BA7D59 100%);
     -webkit-background-clip: text;
@@ -243,19 +238,26 @@ def _render_html(font_css: str) -> str:
     white-space: nowrap;
   }}
   .title-r1 {{ font-size: 92px; }}
-  .title-r2 {{ font-size: 92px; }}
+  .title-r2 {{
+    font-size: 92px;
+    margin-top: 12px;
+    width: fit-content;
+  }}
   .pocket-stack {{
     display: flex;
     flex-direction: column;
-    align-items: flex-start;
-    gap: 6px;
-    padding-bottom: 6px;
+    align-items: flex-end;
+    justify-content: space-between;
+    text-align: right;
+    padding: 8px 0 4px;
   }}
   .title-zh {{
     font-family: 'DisplaySong', 'Adobe Song Std', serif;
-    font-size: 38px;
-    line-height: 1.12;
-    letter-spacing: 0.24em;
+    font-size: 30px;
+    line-height: 1.08;
+    letter-spacing: 0.18em;
+    /* Offset CSS trailing letter-spacing optically while keeping box edge flush right */
+    margin-right: -0.02em;
     color: #FAF2E6;
     text-shadow: 0 0 20px rgba(240, 200, 138, 0.30), 0 4px 14px rgba(10, 4, 8, 0.70);
     white-space: nowrap;
@@ -263,29 +265,30 @@ def _render_html(font_css: str) -> str:
   .title-script {{
     font-family: 'CrimsonIt', Georgia, serif;
     font-style: italic;
-    font-size: 27px;
-    line-height: 1.12;
+    font-size: 23px;
+    line-height: 1.05;
     letter-spacing: 0.04em;
+    margin-right: 0;
     color: #EAB987;
     text-shadow: 0 0 16px rgba(234, 185, 135, 0.32), 0 3px 10px rgba(10, 4, 8, 0.65);
     white-space: nowrap;
   }}
 
-  /* Delicate filigree rule cleanly below emblem (zero text overlap) */
+  /* Structural filigree divider matching exact 547px column width */
   .emblem-filigree {{
-    margin-top: 20px;
-    width: 548px;
+    margin-top: 22px;
+    width: 100%;
     height: 14px;
     display: flex; align-items: center; gap: 12px;
   }}
   .ef-line {{
     flex: 1; height: 1px;
-    background: linear-gradient(90deg, rgba(228, 198, 142, 0.85), rgba(228, 198, 142, 0.32), rgba(228, 198, 142, 0));
-    box-shadow: 0 0 8px rgba(228, 198, 142, 0.35);
+    background: linear-gradient(90deg, rgba(228, 198, 142, 0.85), rgba(228, 198, 142, 0.34));
+    box-shadow: 0 0 8px rgba(228, 198, 142, 0.32);
   }}
   .ef-line.l {{
     width: 28px; flex: 0 0 28px;
-    background: linear-gradient(90deg, rgba(228, 198, 142, 0.2), rgba(228, 198, 142, 0.88));
+    background: linear-gradient(90deg, rgba(228, 198, 142, 0.28), rgba(228, 198, 142, 0.88));
   }}
   .ef-diamond {{
     width: 7px; height: 7px;
@@ -295,27 +298,28 @@ def _render_html(font_css: str) -> str:
     box-shadow: 0 0 10px rgba(235, 207, 160, 0.55);
   }}
 
-  /* Warm human-AI companion copy — zero corporate jargon, >= 16px */
+  /* Romance copy strictly inside the 547px column grid (zero overhang, >= 16px) */
   .copy-block {{
     margin-top: 22px;
+    width: 100%;
     display: flex;
     flex-direction: column;
     gap: 8px;
   }}
   .sub-1 {{
     font-family: 'BodySong', 'Adobe Song Std', serif;
-    font-size: 21px;
+    font-size: 19px;
     line-height: 1.5;
-    letter-spacing: 0.04em;
+    letter-spacing: 0.02em;
     color: #F7EFE2;
     text-shadow: 0 2px 12px rgba(10, 4, 8, 0.65);
     white-space: nowrap;
   }}
   .sub-2 {{
     font-family: 'BodySong', 'Adobe Song Std', serif;
-    font-size: 18px;
+    font-size: 17px;
     line-height: 1.5;
-    letter-spacing: 0.05em;
+    letter-spacing: 0.02em;
     color: #E4C38B;
     text-shadow: 0 0 12px rgba(228, 195, 139, 0.24), 0 2px 10px rgba(10, 4, 8, 0.60);
     white-space: nowrap;
@@ -326,7 +330,7 @@ def _render_html(font_css: str) -> str:
 <div class="canvas">
   <svg class="layer" viewBox="0 0 1280 640" xmlns="http://www.w3.org/2000/svg">
     <defs>
-      <radialGradient id="candleSpot" cx="30%" cy="44%" r="48%">
+      <radialGradient id="candleSpot" cx="28%" cy="44%" r="46%">
         <stop offset="0%" stop-color="#F7C996" stop-opacity="0.16"/>
         <stop offset="48%" stop-color="#A64B4A" stop-opacity="0.08"/>
         <stop offset="100%" stop-color="#140C10" stop-opacity="0"/>
@@ -397,38 +401,34 @@ def _render_html(font_css: str) -> str:
       </clipPath>
       <mask id="crescentMask">
         <rect x="{px}" y="{py}" width="{pw}" height="{ph}" fill="white"/>
-        <circle cx="{arch_cx + 20}" cy="202" r="50" fill="black"/>
+        <circle cx="{arch_cx + 20}" cy="204" r="50" fill="black"/>
       </mask>
     </defs>
 
-    <!-- Soft warm candlelit halo behind left title emblem -->
+    <!-- Soft warm candlelit halo behind left column -->
     <rect width="1280" height="640" fill="url(#candleSpot)"/>
 
-    <!-- Top & bottom fine antique-gold decorative gallery hairlines (RED And WHITE vibe, zero micro-text!) -->
-    <line x1="28" y1="26" x2="1252" y2="26" stroke="#E4C68E" stroke-opacity="0.34" stroke-width="0.9"/>
-    <line x1="28" y1="31" x2="1252" y2="31" stroke="#FAF2E6" stroke-opacity="0.12" stroke-width="0.6"/>
-    <line x1="28" y1="609" x2="1252" y2="609" stroke="#FAF2E6" stroke-opacity="0.12" stroke-width="0.6"/>
-    <line x1="28" y1="614" x2="1252" y2="614" stroke="#E4C68E" stroke-opacity="0.34" stroke-width="0.9"/>
-    <!-- Subtle bottom filigree diamonds echoing RED And WHITE border -->
-    <g transform="translate(360,614)">
-      <polygon points="0,-4.5 4.5,0 0,4.5 -4.5,0" fill="#E4C68E" fill-opacity="0.72"/>
-      <circle cx="-18" cy="0" r="1.6" fill="#E4C68E" fill-opacity="0.54"/>
-      <circle cx="18" cy="0" r="1.6" fill="#E4C68E" fill-opacity="0.54"/>
+    <!-- Cohesive full museum perimeter frame with anchored corner filigree (no floating stickers) -->
+    <rect x="28" y="28" width="1224" height="584" fill="none" stroke="#E4C68E" stroke-opacity="0.28" stroke-width="0.9"/>
+    <rect x="34" y="34" width="1212" height="572" fill="none" stroke="#FAF2E6" stroke-opacity="0.10" stroke-width="0.6"/>
+    {outer_corners}
+
+    <!-- Subtle decorative diamond midpoint anchored onto bottom outer frame -->
+    <g transform="translate(362,612)">
+      <polygon points="0,-4.5 4.5,0 0,4.5 -4.5,0" fill="#6B242E" stroke="#E4C68E" stroke-width="1"/>
+      <circle cx="-18" cy="0" r="1.5" fill="#E4C68E" fill-opacity="0.58"/>
+      <circle cx="18" cy="0" r="1.5" fill="#E4C68E" fill-opacity="0.58"/>
     </g>
 
-    <!-- Delicate ivory botanical blossom accent framing bottom-left & upper-right of title space (zero letter overlap) -->
-    {_botanical_lily_accent(112, 558, scale=1.02, flip=1)}
-    {_botanical_lily_accent(696, 184, scale=0.88, flip=-1)}
+    <!-- Subtle vertical divider aligned midway between left column (x=635) and right card (x=758) -->
+    <line x1="696" y1="84" x2="696" y2="556" stroke="#E4C68E" stroke-opacity="0.18" stroke-width="0.8"/>
 
-    <!-- Drifting warm golden ambient dust motes unifying left velvet field & right art card -->
+    <!-- Minimal ambient golden dust motes strictly outside text boxes -->
     <g filter="url(#bloomSoft)">
-      {_star4(182, 114, 6.5, "#FFE8BE", 0.72)}
-      {_star4(668, 492, 7.5, "#F2C994", 0.68)}
-      <circle cx="642" cy="116" r="1.8" fill="#FAF2E6" fill-opacity="0.48"/>
-      <circle cx="718" cy="306" r="2.2" fill="#F2C892" fill-opacity="0.56"/>
-      <circle cx="520" cy="542" r="1.8" fill="#FFE7BA" fill-opacity="0.44"/>
-      <circle cx="290" cy="94" r="1.6" fill="#F6D4A6" fill-opacity="0.42"/>
-      <circle cx="728" cy="518" r="1.7" fill="#FFE9BE" fill-opacity="0.50"/>
+      <circle cx="660" cy="112" r="1.6" fill="#FAF2E6" fill-opacity="0.46"/>
+      <circle cx="722" cy="306" r="2.0" fill="#F2C892" fill-opacity="0.52"/>
+      <circle cx="726" cy="518" r="1.6" fill="#FFE9BE" fill-opacity="0.46"/>
+      <circle cx="664" cy="512" r="1.4" fill="#F6D4A6" fill-opacity="0.40"/>
     </g>
 
     <!-- ==================== RIGHT ORNATE VERTICAL ART CARD ==================== -->
@@ -436,7 +436,7 @@ def _render_html(font_css: str) -> str:
     <rect x="{px}" y="{py}" width="{pw}" height="{ph}" fill="url(#cardVelvet)"/>
 
     <g clip-path="url(#cardClip)">
-      <!-- Subtle upper draped wine-velvet theatre valance -->
+      <!-- Upper draped wine-velvet theatre valance -->
       <path d="M {px},{py} H {px + pw} V {py + 112} Q {px + pw * 0.78},{py + 64} {arch_cx},{py + 46} Q {px + pw * 0.22},{py + 64} {px},{py + 112} Z" fill="url(#drapeWine)"/>
       <path d="M {px},{py + 112} Q {px + pw * 0.22},{py + 64} {arch_cx},{py + 46} Q {px + pw * 0.78},{py + 64} {px + pw},{py + 112}" fill="none" stroke="#E4C68E" stroke-width="1.2" stroke-opacity="0.52"/>
       <g transform="translate({arch_cx},{py + 46})">
@@ -449,39 +449,33 @@ def _render_html(font_css: str) -> str:
             fill="url(#frescoSky)"/>
 
       <g clip-path="url(#romanArchClip)">
-        <ellipse cx="{arch_cx}" cy="{frieze_y - 8}" rx="206" ry="92" fill="#F8E5C2" fill-opacity="0.34"/>
-        <!-- Volumetric moonlight shafts streaming softly toward the handheld -->
+        <ellipse cx="{arch_cx}" cy="{frieze_y - 8}" rx="206" ry="90" fill="#F8E5C2" fill-opacity="0.34"/>
         <polygon points="{arch_cx + 46},154 {arch_cx + 100},188 {arch_cx - 46},{frieze_y} {arch_cx - 148},{frieze_y}" fill="url(#lightShaft)"/>
         <polygon points="{arch_cx + 14},150 {arch_cx + 46},172 {arch_cx - 108},{frieze_y} {arch_cx - 178},{frieze_y}" fill="url(#lightShaft)" opacity="0.65"/>
 
-        <!-- Celestial astrolabe rings -->
         <circle cx="{arch_cx}" cy="232" r="142" fill="none" stroke="#FAF2E6" stroke-opacity="0.24" stroke-width="0.75"/>
         <circle cx="{arch_cx}" cy="232" r="112" fill="none" stroke="#EBCFA0" stroke-opacity="0.40" stroke-width="0.95" stroke-dasharray="3 5"/>
         <circle cx="{arch_cx}" cy="232" r="78" fill="none" stroke="#EBCFA0" stroke-opacity="0.48" stroke-width="0.85"/>
         <ellipse cx="{arch_cx}" cy="232" rx="152" ry="52" transform="rotate(-18 {arch_cx} 232)" fill="none" stroke="#FAF2E6" stroke-opacity="0.28" stroke-width="0.75"/>
         {rays}
 
-        <!-- Volumetric moonlight bloom + transparent-cutout gilded crescent -->
-        <circle cx="{arch_cx + 40}" cy="212" r="118" fill="url(#moonBloom)"/>
+        <circle cx="{arch_cx + 40}" cy="214" r="116" fill="url(#moonBloom)"/>
         <g filter="url(#bloomSoft)">
-          <circle cx="{arch_cx + 40}" cy="212" r="56" fill="url(#moonFoil)" mask="url(#crescentMask)"/>
+          <circle cx="{arch_cx + 40}" cy="214" r="56" fill="url(#moonFoil)" mask="url(#crescentMask)"/>
         </g>
 
-        <!-- Glowing flare star & dust motes inside arch -->
         <g filter="url(#bloomSoft)">
-          {_flare_star(arch_cx - 38, 204, 15, "#FFF9EB", 0.96)}
-          {_star4(arch_cx + 88, 174, 8.5, "#FFF1CF", 0.90)}
-          {_star4(arch_cx - 102, 260, 7.5, "#FFF8E8", 0.80)}
-          <circle cx="{arch_cx - 66}" cy="150" r="2.2" fill="#FFF3D2" fill-opacity="0.78"/>
-          <circle cx="{arch_cx + 12}" cy="142" r="1.8" fill="#FAF2E6" fill-opacity="0.74"/>
+          {_flare_star(arch_cx - 38, 206, 15, "#FFF9EB", 0.96)}
+          {_star4(arch_cx + 88, 176, 8.5, "#FFF1CF", 0.90)}
+          {_star4(arch_cx - 100, 260, 7.5, "#FFF8E8", 0.80)}
+          <circle cx="{arch_cx - 66}" cy="152" r="2.2" fill="#FFF3D2" fill-opacity="0.78"/>
+          <circle cx="{arch_cx + 12}" cy="144" r="1.8" fill="#FAF2E6" fill-opacity="0.74"/>
           <circle cx="{arch_cx + 114}" cy="248" r="2.0" fill="#FFECC0" fill-opacity="0.70"/>
         </g>
 
-        <!-- Warm spill glow behind illuminated handheld -->
-        <ellipse cx="{arch_cx}" cy="390" rx="142" ry="88" fill="url(#screenSpill)"/>
+        <ellipse cx="{arch_cx}" cy="390" rx="140" ry="86" fill="url(#screenSpill)"/>
 
-        <!-- Minimalist Art-Deco ivory-and-gold handheld -->
-        <g transform="translate({arch_cx}, 394)">
+        <g transform="translate({arch_cx}, 392)">
           <rect x="-126" y="74" width="252" height="22" fill="#E9DFCE"/>
           <rect x="-126" y="92" width="252" height="4" fill="#180F14" fill-opacity="0.28"/>
           <rect x="-112" y="60" width="224" height="14" fill="#F8F1E4"/>
@@ -511,35 +505,30 @@ def _render_html(font_css: str) -> str:
         </g>
       </g>
 
-      <!-- Specular antique-gold arch molding -->
       <path d="M {arch_cx - arch_rx},{frieze_y} V {arch_top_y} A {arch_rx},{arch_rx} 0 0 1 {arch_cx + arch_rx},{arch_top_y} V {frieze_y}"
             fill="none" stroke="url(#goldRim)" stroke-width="1.75"/>
       <path d="M {arch_cx - arch_rx - 8},{frieze_y} V {arch_top_y} A {arch_rx + 8},{arch_rx + 8} 0 0 1 {arch_cx + arch_rx + 8},{arch_top_y} V {frieze_y}"
             fill="none" stroke="#FAF2E6" stroke-width="0.65" stroke-opacity="0.28"/>
 
-      <!-- Bottom inlaid mosaic frieze -->
       <line x1="{px}" y1="{frieze_y}" x2="{px + pw}" y2="{frieze_y}" stroke="#E4C68E" stroke-width="1.5"/>
       {mosaic}
     </g>
 
-    <!-- Ornate double antique-gold frame & corner filigree brackets -->
     <rect x="{px}" y="{py}" width="{pw}" height="{ph}" fill="none" stroke="url(#goldRim)" stroke-width="1.45"/>
     <rect x="{px + 6}" y="{py + 6}" width="{pw - 12}" height="{ph - 12}" fill="none" stroke="#FAF2E6" stroke-opacity="0.22" stroke-width="0.6"/>
-    {brackets_svg}
+    {card_corners}
   </svg>
 
-  <!-- Left Interlocked RED-and-WHITE Style Title Emblem + Romance Copy -->
-  <div class="hero-left">
-    <div class="emblem-box">
-      <div class="emblem-row1">
-        <span class="foil-word title-r1" data-chk="CYBER">CYBER</span>
-        <div class="pocket-stack">
-          <span class="title-zh" data-chk="赛博掌机">赛博掌机</span>
-          <span class="title-script" data-chk="with_You">with You</span>
-        </div>
+  <!-- Strictly Grid-Aligned Left Column (x = 88 .. 635) -->
+  <div class="hero-left" id="heroLeft">
+    <div class="emblem-row1">
+      <span class="foil-word title-r1" data-chk="CYBER">CYBER</span>
+      <div class="pocket-stack">
+        <span class="title-zh" data-chk="赛博掌机">赛博掌机</span>
+        <span class="title-script" data-chk="with_You">with You</span>
       </div>
-      <span class="foil-word title-r2" data-chk="HANDHELD">HANDHELD</span>
     </div>
+    <span class="foil-word title-r2" data-chk="HANDHELD">HANDHELD</span>
 
     <div class="emblem-filigree">
       <span class="ef-line l"></span>
@@ -561,7 +550,7 @@ def _render_html(font_css: str) -> str:
 
 <script>
 (() => {{
-  let seed = 20261229;
+  let seed = 20261230;
   const rand = () => {{ seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; }};
   const hash2 = (x, y) => {{
     let h = (x * 374761393 + y * 668265263) ^ 0x5bd1e995;
@@ -709,22 +698,34 @@ def render(out_path: pathlib.Path) -> None:
                             }
                         }
                     }
-                    return { rects, collisions };
+                    const map = Object.fromEntries(rects.map(x => [x.name, x]));
+                    const align = {
+                        cyber_left_vs_hh: Math.abs(map.CYBER.l - map.HANDHELD.l),
+                        zh_right_vs_hh: Math.abs(map['赛博掌机'].r - map.HANDHELD.r),
+                        script_right_vs_hh: Math.abs(map.with_You.r - map.HANDHELD.r),
+                        sub1_overhang: map.sub_1.r - map.HANDHELD.r,
+                        sub2_overhang: map.sub_2.r - map.HANDHELD.r,
+                    };
+                    return { rects, collisions, align };
                 }"""
             )
             page.wait_for_timeout(160)
             page.screenshot(path=str(out_path), full_page=False)
             browser.close()
-        print(f"Rendered [red-white-romance] -> {out_path} ({out_path.stat().st_size} bytes)")
+        print(f"Rendered [grid-aligned] -> {out_path} ({out_path.stat().st_size} bytes)")
         print("Loaded fonts:", sorted(set(loaded)))
         for r in metrics["rects"]:
-            print(f"  {r['name']:10s} font={r['size']:.0f}px box=({r['l']:.0f},{r['t']:.0f})-({r['r']:.0f},{r['b']:.0f})")
+            print(f"  {r['name']:10s} font={r['size']:.0f}px box=({r['l']:.1f},{r['t']:.1f})-({r['r']:.1f},{r['b']:.1f})")
+        print("ALIGN_CHECK:", {k: round(v, 2) for k, v in metrics["align"].items()})
         print(f"OVERLAP_CHECK: {len(metrics['collisions'])} collisions", metrics["collisions"])
         if metrics["collisions"]:
             raise RuntimeError("Text overlap detected: " + "; ".join(metrics["collisions"]))
         min_sz = min(r["size"] for r in metrics["rects"])
         if min_sz < 16:
             raise RuntimeError(f"Font size below 16px floor: {min_sz}")
+        al = metrics["align"]
+        if al["zh_right_vs_hh"] > 4 or al["script_right_vs_hh"] > 4 or al["sub1_overhang"] > 4 or al["sub2_overhang"] > 4:
+            raise RuntimeError(f"Alignment check failed: {al}")
     finally:
         tmp_path.unlink(missing_ok=True)
 

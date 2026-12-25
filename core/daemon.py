@@ -27,6 +27,37 @@ from games.arknights.compiler import (
 from games.arknights.planner import auto_plan_stage
 
 
+def _draw_coord_grid_bgr(img, orig_w: int, orig_h: int):
+    """Draw true-device-pixel coordinate grid + bottom card X ruler onto a BGR preview image."""
+    out = img.copy()
+    ph, pw = out.shape[:2]
+    sx = pw / float(orig_w or pw)
+    sy = ph / float(orig_h or ph)
+    for x in range(100, orig_w, 200):
+        px = int(round(x * sx))
+        for y in range(0, ph, 10):
+            cv2.line(out, (px, y), (px, min(ph - 1, y + 4)), (150, 235, 255), 1)
+    for x in range(200, orig_w, 200):
+        px = int(round(x * sx))
+        cv2.line(out, (px, 0), (px, ph - 1), (120, 230, 255), 1)
+        cv2.rectangle(out, (max(0, px - 18), 1), (min(pw - 1, px + 18), 15), (0, 0, 0), -1)
+        cv2.putText(out, str(x), (max(1, px - 15), 12), cv2.FONT_HERSHEY_SIMPLEX, 0.36, (125, 238, 255), 1, cv2.LINE_AA)
+    for y in range(150, orig_h, 150):
+        py = int(round(y * sy))
+        cv2.line(out, (0, py), (pw - 1, py), (255, 228, 120), 1)
+        cv2.rectangle(out, (1, max(0, py - 7)), (34, min(ph - 1, py + 7)), (0, 0, 0), -1)
+        cv2.putText(out, str(y), (3, min(ph - 2, py + 4)), cv2.FONT_HERSHEY_SIMPLEX, 0.36, (255, 238, 140), 1, cv2.LINE_AA)
+    ry = int(round(orig_h * 0.79 * sy))
+    cv2.line(out, (0, ry), (pw - 1, ry), (90, 215, 255), 1)
+    for x in range(100, orig_w, 100):
+        px = int(round(x * sx))
+        cv2.line(out, (px, ry - 4), (px, ry + 4), (90, 215, 255), 1)
+        cv2.rectangle(out, (max(0, px - 17), max(0, ry - 18)), (min(pw - 1, px + 17), max(1, ry - 5)), (0, 0, 0), -1)
+        col = (110, 235, 255) if x % 200 == 0 else (240, 240, 240)
+        cv2.putText(out, str(x), (max(1, px - 15), max(10, ry - 7)), cv2.FONT_HERSHEY_SIMPLEX, 0.34, col, 1, cv2.LINE_AA)
+    return out
+
+
 def serve_daemon(host: str = "127.0.0.1", port: int = 18765, prefer_backend: str = "auto") -> None:
     cfg = load_config()
     device = UniversalDevice(cfg=cfg, prefer_backend=prefer_backend)
@@ -73,8 +104,9 @@ def serve_daemon(host: str = "127.0.0.1", port: int = 18765, prefer_backend: str
                 )
                 return
             if parsed.path == "/peek":
-                width = max(320, min(int((qs.get("width") or ["640"])[0]), 1280))
-                quality = max(35, min(int((qs.get("quality") or ["55"])[0]), 90))
+                grid_enabled = (qs.get("grid") or ["1"])[0].strip().lower() not in ("0", "false", "no")
+                width = max(320, min(int((qs.get("width") or ["800" if grid_enabled else "640"])[0]), 1280))
+                quality = max(35, min(int((qs.get("quality") or ["68" if grid_enabled else "55"])[0]), 90))
                 with lock:
                     t_all = time.perf_counter()
                     img = device.screencap()
@@ -85,6 +117,8 @@ def serve_daemon(host: str = "127.0.0.1", port: int = 18765, prefer_backend: str
                     small = cv2.resize(img, (width, nh), interpolation=cv2.INTER_AREA)
                 else:
                     small = img
+                if grid_enabled:
+                    small = _draw_coord_grid_bgr(small, w, h)
                 ok_enc, buf = cv2.imencode(".jpg", small, [int(cv2.IMWRITE_JPEG_QUALITY), quality])
                 if not ok_enc:
                     self._send_json(500, {"ok": False, "error": "jpeg_encode_failed"})
@@ -94,6 +128,7 @@ def serve_daemon(host: str = "127.0.0.1", port: int = 18765, prefer_backend: str
                     {
                         "ok": True,
                         "skip_ocr": True,
+                        "grid": grid_enabled,
                         "backend": device.backend,
                         "size": [w, h],
                         "preview_size": [small.shape[1], small.shape[0]],
@@ -189,6 +224,7 @@ def serve_daemon(host: str = "127.0.0.1", port: int = 18765, prefer_backend: str
                     self._send_json(400, {"ok": False, "error": "batch requires non-empty steps list"})
                     return
                 results = []
+                has_deploy = False
                 t_all = time.perf_counter()
                 with lock:
                     for st in steps[:25]:
@@ -208,13 +244,14 @@ def serve_daemon(host: str = "127.0.0.1", port: int = 18765, prefer_backend: str
                             )
                             results.append({"action": "swipe", "ok": True})
                         elif sa == "deploy":
+                            has_deploy = True
                             fw, fh = (device._size or (1600, 900))
                             px_pause = int(st.get("pause_x", round(fw * 0.955)))
                             py_pause = int(st.get("pause_y", round(fh * 0.065)))
                             if st.get("pause_first"):
                                 device.tap(px_pause, py_pause)
                                 time.sleep(0.18)
-                            cx, cy = int(st.get("card_x", st.get("x", 0))), int(st.get("card_y", st.get("y", 0)))
+                            cx, cy = int(st.get("card_x", st.get("x", 0))), int(st.get("card_y", st.get("y", 0))) or int(round(fh * 0.90))
                             tx, ty = int(st.get("tile_x", st.get("x2", 0))), int(st.get("tile_y", st.get("y2", 0)))
                             d = str(st.get("direction") or "left").lower()
                             dist = int(st.get("dir_dist", 200))
@@ -222,17 +259,41 @@ def serve_daemon(host: str = "127.0.0.1", port: int = 18765, prefer_backend: str
                             device.swipe(cx, cy, tx, ty, int(st.get("drag_ms", 260)))
                             time.sleep(0.18)
                             device.swipe(tx, ty, tx + ddx, ty + ddy, int(st.get("dir_ms", 180)))
-                            if st.get("unpause_after"):
+                            if st.get("unpause_sec"):
+                                time.sleep(0.14)
+                                device.tap(px_pause, py_pause)
+                                time.sleep(max(0.0, min(float(st["unpause_sec"]), 15.0)))
+                                device.tap(px_pause, py_pause)
+                            elif st.get("unpause_after"):
                                 time.sleep(0.14)
                                 device.tap(px_pause, py_pause)
                             results.append({"action": "deploy", "ok": True, "direction": d})
                         elif sa in ("sleep", "wait"):
-                            sec = max(0.0, min(float(st.get("sec", float(st.get("ms", 100)) / 1000.0)), 5.0))
+                            sec = max(0.0, min(float(st.get("sec", float(st.get("ms", 100)) / 1000.0)), 15.0))
                             time.sleep(sec)
                             results.append({"action": "sleep", "ok": True, "sec": sec})
                         else:
                             results.append({"action": sa, "ok": False, "error": "unsupported_step"})
-                self._send_json(200, {"ok": True, "results": results, "elapsed_ms": round((time.perf_counter() - t_all) * 1000, 1)})
+                    raw_rp = body.get("return_preview")
+                    want_preview = has_deploy if raw_rp is None else bool(raw_rp)
+                    grid_enabled = True if body.get("grid") is None else bool(body.get("grid"))
+                    preview_payload: Dict[str, Any] = {}
+                    if want_preview:
+                        time.sleep(0.22)
+                        snap = device.screencap()
+                        sh, sw = snap.shape[:2]
+                        sm = cv2.resize(snap, (800, max(1, int(sh * 800 / sw))), interpolation=cv2.INTER_AREA) if sw > 800 else snap
+                        if grid_enabled:
+                            sm = _draw_coord_grid_bgr(sm, sw, sh)
+                        ok_enc, buf = cv2.imencode(".jpg", sm, [int(cv2.IMWRITE_JPEG_QUALITY), 68])
+                        if ok_enc:
+                            preview_payload = {
+                                "size": [sw, sh],
+                                "grid": grid_enabled,
+                                "preview_size": [sm.shape[1], sm.shape[0]],
+                                "preview_b64": base64.b64encode(buf.tobytes()).decode("ascii"),
+                            }
+                self._send_json(200, {"ok": True, "results": results, "elapsed_ms": round((time.perf_counter() - t_all) * 1000, 1), **preview_payload})
                 return
             if parsed.path == "/playbook/validate":
                 stage_id = str(body.get("stage_id") or "").strip().upper()
