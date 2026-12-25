@@ -127,7 +127,7 @@ flowchart TD
 
 ```bash
 # 1. 克隆装依赖（Windows 有独显/核显强烈建议换成 onnxruntime-directml 开 GPU OCR）
-git clone https://github.com/<your-username>/cyber-handheld.git
+git clone https://github.com/linqiuyan22/cyber-handheld.git
 cd cyber-handheld
 pip install -r requirements.txt
 pip uninstall -y onnxruntime && pip install onnxruntime-directml
