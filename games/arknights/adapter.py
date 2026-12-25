@@ -7,7 +7,7 @@ import re
 import sys
 import threading
 import time
-from typing import Any, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional
 
 import cv2
 import numpy as np
@@ -206,7 +206,14 @@ class ArknightsAdapter(GameAdapter):
         print(f"[AUTO-PLAN] {planned['briefing']['summary']}", flush=True)
         return planned["copilot"], planned["briefing"], "auto_planner"
 
-    def _run_maa_copilot(self, copilot_path: pathlib.Path, out_dir: pathlib.Path, timeout_sec: float = 200.0) -> Dict[str, Any]:
+    def _run_maa_copilot(
+        self,
+        copilot_path: pathlib.Path,
+        out_dir: pathlib.Path,
+        timeout_sec: float = 200.0,
+        stop_event: Optional[threading.Event] = None,
+        progress_cb: Optional[Callable[[Dict[str, Any]], None]] = None,
+    ) -> Dict[str, Any]:
         maa_dir_str = self.device.cfg.maa_dir
         if not maa_dir_str:
             raise RuntimeError("Set arknights.maa_dir in config.yaml (or CYBER_HANDHELD_MAA_DIR env var) to use MAA battle executor.")
@@ -275,6 +282,10 @@ class ArknightsAdapter(GameAdapter):
         mid_saved = False
         last_skip_check_t = t0 - 2.0
         while asst.running() and (time.time() - t0) < timeout_sec:
+            if stop_event is not None and stop_event.is_set():
+                print("  [STOP] stop_event set; stopping MAA Copilot", flush=True)
+                asst.stop()
+                break
             now = time.time()
             elapsed = now - t0
             frame = self.device.screencap()
@@ -289,6 +300,11 @@ class ArknightsAdapter(GameAdapter):
             with lock:
                 n_dep = len(deploys)
                 dt_last = (now - t_last_deploy[0]) if t_last_deploy[0] > 0 else 0.0
+                if progress_cb is not None:
+                    try:
+                        progress_cb({"elapsed_sec": round(elapsed, 1), "deploy_count": n_dep, "deploys": list(deploys)})
+                    except Exception:
+                        pass
             if not mid_saved and ((n_dep >= 4 and dt_last >= 8.0) or elapsed >= 40.0):
                 self.device.screencap(out_dir / "04_midbattle.png")
                 mid_saved = True
@@ -324,6 +340,8 @@ class ArknightsAdapter(GameAdapter):
         custom_playbook: Optional[Dict[str, Any]] = None,
         custom_copilot: Optional[Dict[str, Any]] = None,
         roster: Optional[List[str]] = None,
+        stop_event: Optional[threading.Event] = None,
+        progress_cb: Optional[Callable[[Dict[str, Any]], None]] = None,
         **kwargs: Any,
     ) -> Dict[str, Any]:
         out_dir.mkdir(parents=True, exist_ok=True)
@@ -356,6 +374,9 @@ class ArknightsAdapter(GameAdapter):
         already_in_battle = _is_battle_active(before, vision=self.vision)
         if already_in_battle:
             active = True
+            if self.vision.find_text(before, ["PAUSE", "暂停中"], roi=(int(w * 0.35), int(h * 0.35), int(w * 0.65), int(h * 0.60)), min_score=0.60):
+                self.device.tap(int(w * 0.955), int(h * 0.065))
+                time.sleep(0.55)
             self.device.screencap(out_dir / "03_battle_start.png")
         else:
             top_panel_txt = " ".join(
@@ -424,7 +445,7 @@ class ArknightsAdapter(GameAdapter):
                 raise RuntimeError("Battle HUD did not appear within 40s.")
 
         redline = sample_flowing_red_path(self.device, samples=3, interval=0.15)
-        maa_res = self._run_maa_copilot(copilot_path, out_dir, timeout_sec=200.0)
+        maa_res = self._run_maa_copilot(copilot_path, out_dir, timeout_sec=200.0, stop_event=stop_event, progress_cb=progress_cb)
         tw = time.time()
         res_img = self.device.screencap()
         while (time.time() - tw) < 90.0:
@@ -452,7 +473,12 @@ class ArknightsAdapter(GameAdapter):
                 continue
             top_r = self._read_sanity_text(cur)
             has_map_hint = bool(
-                self.vision.find_text(cur, ["EPISODE", "当前进度", "TR-4", "TR-6", "0-5", "0-6", "0-7", "0-8"], roi=(0, int(h * 0.2), w, h), min_score=0.65)
+                self.vision.find_text(
+                    cur,
+                    ["EPISODE", "当前进度", "演习", "开始行动", stage_id],
+                    roi=(0, int(h * 0.2), w, h),
+                    min_score=0.65,
+                )
             )
             has_result_hint = bool(self.vision.find_text(cur, ["行动结束", "MISSION", "首次掉落", "等级提升"], min_score=0.65))
             if has_map_hint and not has_result_hint and step >= 1:

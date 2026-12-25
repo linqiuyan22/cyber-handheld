@@ -20,6 +20,7 @@ import requests
 
 from games.arknights.compiler import (
     fetch_or_load_level_json,
+    get_stage_tile_summary,
     normalize_oper_entry,
     sanitize_copilot_opers,
     validate_copilot_tiles,
@@ -46,10 +47,14 @@ DEFAULT_ROSTER: List[str] = [
 OPERATOR_META: Dict[str, Dict[str, Any]] = {
     "夜刀": {"cost": 7, "role": "fast_block", "hits_air": False},
     "芬": {"cost": 9, "role": "fast_block", "hits_air": False},
+    "香草": {"cost": 9, "role": "fast_block", "hits_air": False},
     "翎羽": {"cost": 8, "role": "fast_block", "hits_air": False},
     "红豆": {"cost": 9, "role": "fast_block", "hits_air": False},
+    "桃金娘": {"cost": 8, "role": "fast_block", "hits_air": False},
+    "德克萨斯": {"cost": 11, "role": "fast_block", "hits_air": False},
     "黑角": {"cost": 14, "role": "defender", "hits_air": False},
     "米格鲁": {"cost": 16, "role": "defender", "hits_air": False},
+    "卡缇": {"cost": 18, "role": "defender", "hits_air": False},
     "玫兰莎": {"cost": 13, "role": "guard", "hits_air": False},
     "银灰": {"cost": 18, "role": "lord_guard", "hits_air": True},
     "拉普兰德": {"cost": 19, "role": "lord_guard", "hits_air": True},
@@ -58,8 +63,12 @@ OPERATOR_META: Dict[str, Dict[str, Any]] = {
     "克洛丝": {"cost": 10, "role": "sniper_aa", "hits_air": True},
     "杰西卡": {"cost": 10, "role": "sniper_aa", "hits_air": True},
     "芙蓉": {"cost": 15, "role": "medic", "hits_air": False},
+    "安赛尔": {"cost": 15, "role": "medic", "hits_air": False},
     "末药": {"cost": 17, "role": "medic", "hits_air": False},
     "阿米娅": {"cost": 18, "role": "caster", "hits_air": True},
+    "史都华德": {"cost": 16, "role": "caster", "hits_air": True},
+    "梓兰": {"cost": 10, "role": "caster", "hits_air": True},
+    "炎熔": {"cost": 27, "role": "aoe_caster", "hits_air": True},
     "远山": {"cost": 30, "role": "aoe_caster", "hits_air": True},
     "12F": {"cost": 22, "role": "aoe_caster", "hits_air": True},
     "初雪": {"cost": 10, "role": "caster", "hits_air": True},
@@ -80,43 +89,151 @@ def _stage_to_level_key(stage_id: str) -> Optional[str]:
     return None
 
 
-def fetch_prts_plus_strategies(stage_id: str, limit: int = 3, timeout_sec: float = 5.0) -> List[Dict[str, Any]]:
-    """Fetch public MAA Copilot strategy references from prts.maa.plus (read-only + cached)."""
+_TACTICAL_ACTION_TYPES = frozenset({"Deploy", "Skill", "Retreat", "SpeedUp", "SkillDaemon", "BulletTime", "MoveCamera"})
+
+
+def _parse_copilot_content(raw_content: Any) -> Dict[str, Any]:
+    if not raw_content:
+        return {}
+    if isinstance(raw_content, dict):
+        return raw_content
+    if isinstance(raw_content, str):
+        try:
+            obj = json.loads(raw_content)
+            return obj if isinstance(obj, dict) else {}
+        except Exception:
+            return {}
+    return {}
+
+
+def filter_copilot_actions(content: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """Strip Output text spam from MAA Copilot JSON and keep real tactical actions."""
+    kept: List[Dict[str, Any]] = []
+    for act in content.get("actions") or []:
+        if not isinstance(act, dict):
+            continue
+        atype = str(act.get("type") or "").strip()
+        if atype not in _TACTICAL_ACTION_TYPES:
+            continue
+        entry: Dict[str, Any] = {"type": atype}
+        for key in ("name", "location", "direction", "costs", "kills", "doc"):
+            val = act.get(key)
+            if val is not None and val != "":
+                entry[key] = val
+        kept.append(entry)
+    return kept
+
+
+def fetch_prts_plus_by_id(strategy_id: int, timeout_sec: float = 8.0) -> Optional[Dict[str, Any]]:
+    """Fetch a single full MAA Copilot strategy by ID from prts.maa.plus/copilot/get/<id>."""
+    sid = int(strategy_id)
+    if sid <= 0:
+        return None
+    PRTS_PLUS_CACHE.mkdir(parents=True, exist_ok=True)
+    cache_file = PRTS_PLUS_CACHE / f"copilot_{sid}.json"
+    if cache_file.exists() and cache_file.stat().st_size > 20:
+        try:
+            return json.loads(cache_file.read_text(encoding="utf-8"))
+        except Exception:
+            pass
+    try:
+        url = f"https://prts.maa.plus/copilot/get/{sid}"
+        r = requests.get(url, timeout=timeout_sec, headers={"User-Agent": "cyber-handheld/0.2"})
+        if r.status_code != 200:
+            return None
+        it = (r.json().get("data") or {})
+        content = _parse_copilot_content(it.get("content"))
+        if not content:
+            return None
+        actions = filter_copilot_actions(content)
+        result = {
+            "id": it.get("id") or sid,
+            "views": it.get("views") or 0,
+            "title": (content.get("doc") or {}).get("title") or "",
+            "details": str((content.get("doc") or {}).get("details") or "")[:400],
+            "stage_name": content.get("stage_name") or "",
+            "opers": [o.get("name") for o in (content.get("opers") or []) if o.get("name")],
+            "action_count": len(actions),
+            "actions": actions,
+            "raw_copilot": content,
+        }
+        cache_file.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
+        return result
+    except Exception:
+        return None
+
+
+def fetch_prts_plus_strategies(
+    stage_id: str,
+    limit: int = 3,
+    timeout_sec: float = 6.0,
+    roster: Optional[Sequence[str]] = None,
+    fetch_details: bool = True,
+) -> List[Dict[str, Any]]:
+    """Fetch public MAA Copilot strategies from prts.maa.plus INCLUDING full tactical steps via /copilot/get/<id>."""
     lkey = _stage_to_level_key(stage_id)
     if not lkey:
         return []
     PRTS_PLUS_CACHE.mkdir(parents=True, exist_ok=True)
-    cache_file = PRTS_PLUS_CACHE / f"{lkey}.json"
-    if cache_file.exists() and cache_file.stat().st_size > 20:
+    cache_file = PRTS_PLUS_CACHE / f"{lkey}_full_v2.json"
+    roster_set = {str(x).strip() for x in (roster or []) if str(x).strip()}
+
+    if not roster_set and fetch_details and cache_file.exists() and cache_file.stat().st_size > 20:
         try:
-            return json.loads(cache_file.read_text(encoding="utf-8"))[:limit]
+            cached = json.loads(cache_file.read_text(encoding="utf-8"))
+            if cached and all("actions" in c for c in cached[:limit]):
+                return cached[:limit]
         except Exception:
             pass
     try:
-        url = f"https://prts.maa.plus/copilot/query?level_keyword={lkey}&limit={limit}&order_by=views&desc=true"
-        r = requests.get(url, timeout=timeout_sec, headers={"User-Agent": "cyber-handheld/0.1"})
+        query_limit = 15 if roster_set else max(limit, 6)
+        url = f"https://prts.maa.plus/copilot/query?level_keyword={lkey}&page=1&limit={query_limit}&order_by=views&desc=true"
+        r = requests.get(url, timeout=timeout_sec, headers={"User-Agent": "cyber-handheld/0.2"})
         if r.status_code != 200:
             return []
         items = (r.json().get("data") or {}).get("data") or []
-        parsed: List[Dict[str, Any]] = []
+        candidates: List[Dict[str, Any]] = []
         for it in items:
-            raw_content = it.get("content")
-            if not raw_content:
+            content = _parse_copilot_content(it.get("content"))
+            if not content:
                 continue
-            try:
-                content = json.loads(raw_content) if isinstance(raw_content, str) else raw_content
-            except Exception:
-                continue
-            parsed.append(
+            opers = [o.get("name") for o in (content.get("opers") or []) if o.get("name")]
+            candidates.append(
                 {
                     "id": it.get("id"),
-                    "views": it.get("views"),
+                    "views": int(it.get("views") or 0),
                     "title": (content.get("doc") or {}).get("title") or "",
-                    "opers": [o.get("name") for o in (content.get("opers") or []) if o.get("name")],
+                    "opers": opers,
                     "stage_name": content.get("stage_name") or "",
                 }
             )
-        if parsed:
+        if not candidates:
+            return []
+
+        if roster_set:
+            candidates.sort(
+                key=lambda c: (
+                    len(set(c["opers"]) & roster_set),
+                    -len(c["opers"]),
+                    c["views"],
+                ),
+                reverse=True,
+            )
+        else:
+            candidates.sort(key=lambda c: (c["views"], -len(c["opers"])), reverse=True)
+
+        parsed: List[Dict[str, Any]] = []
+        for cand in candidates[:limit]:
+            if fetch_details and cand.get("id"):
+                detail = fetch_prts_plus_by_id(int(cand["id"]), timeout_sec=timeout_sec)
+                if detail:
+                    if roster_set:
+                        detail["roster_overlap"] = len(set(detail["opers"]) & roster_set)
+                    parsed.append(detail)
+                    continue
+            parsed.append({**cand, "action_count": 0, "actions": []})
+
+        if parsed and fetch_details and not roster_set:
             cache_file.write_text(json.dumps(parsed, ensure_ascii=False, indent=2), encoding="utf-8")
         return parsed[:limit]
     except Exception:
@@ -303,8 +420,12 @@ def auto_plan_stage(
     medics = [op for op in pool if OPERATOR_META.get(op, {}).get("role") == "medic"]
     medics.sort(key=lambda op: OPERATOR_META.get(op, {}).get("cost", 99))
     casters = [op for op in pool if OPERATOR_META.get(op, {}).get("role") in ("caster", "aoe_caster")]
-    # When there are no drones and 2+ converging spawn paths, prioritize AoE caster splash after low-cost core!
-    casters.sort(key=lambda op: (0 if OPERATOR_META.get(op, {}).get("role") == "caster" else 1, OPERATOR_META.get(op, {}).get("cost", 99)))
+    enemy_count = int((((guide or {}).get("normal") or {}).get("enemy_count")) or 0)
+    if not has_drones and enemy_count >= 45:
+        # High swarm count (e.g. 0-9's 64 slugs): prioritize AoE splash casters!
+        casters.sort(key=lambda op: (0 if OPERATOR_META.get(op, {}).get("role") == "aoe_caster" else 1, OPERATOR_META.get(op, {}).get("cost", 99)))
+    else:
+        casters.sort(key=lambda op: (0 if OPERATOR_META.get(op, {}).get("role") == "caster" else 1, OPERATOR_META.get(op, {}).get("cost", 99)))
 
     used_tiles: Set[Tuple[int, int]] = set()
     used_ops: Set[str] = set()
@@ -527,3 +648,48 @@ def auto_plan_stage(
         ),
     }
     return {"briefing": briefing, "copilot": copilot}
+
+
+def build_stage_tactical_briefing(
+    stage_id: str,
+    roster: Optional[Sequence[str]] = None,
+    guide: Optional[Dict[str, Any]] = None,
+    memory_notes: Optional[List[str]] = None,
+    strategy_limit: int = 3,
+) -> Dict[str, Any]:
+    """Build a complete tactical briefing: PRTS Wiki + exact tile map + full prts.maa.plus strategies + auto-plan."""
+    sid = stage_id.strip().upper()
+    tile_summary = get_stage_tile_summary(sid)
+    strategies = fetch_prts_plus_strategies(sid, limit=strategy_limit, roster=roster, fetch_details=True)
+    compact_strategies = [
+        {k: v for k, v in st.items() if k != "raw_copilot"}
+        for st in strategies
+    ]
+    suggested_plan: Optional[Dict[str, Any]] = None
+    try:
+        planned = auto_plan_stage(sid, roster=roster, guide=guide, fetch_community=False)
+        suggested_plan = {
+            "summary": planned["briefing"]["summary"],
+            "actions": [a for a in (planned["copilot"].get("actions") or []) if a.get("type") in ("Deploy", "SpeedUp", "SkillDaemon")],
+        }
+    except Exception:
+        suggested_plan = None
+
+    return {
+        "stage_id": sid,
+        "wiki": {
+            "found": bool((guide or {}).get("found")),
+            "title": (guide or {}).get("title") or sid,
+            "url": (guide or {}).get("url") or "",
+            "briefing": (guide or {}).get("briefing") or "",
+            "normal": (guide or {}).get("normal") or {},
+        },
+        "tiles": tile_summary,
+        "prts_plus_strategies": compact_strategies,
+        "memory_notes": list(memory_notes or []),
+        "suggested_plan": suggested_plan,
+        "tip": (
+            "可用 game_run_plan 直接跑你的 playbook（deploy 坐标直接填上面 [col, row]，严禁填 '.' 墙格）"
+            "或传 strategy_id 直接参考/复跑作业站方案。"
+        ),
+    }

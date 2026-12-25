@@ -101,20 +101,35 @@ class _DirectNemuIpc:
         r2 = self._lib.nemu_input_event_touch_up(self._cid, 0)
         return r1 == 0 and r2 == 0
 
-    def swipe(self, x1: int, y1: int, x2: int, y2: int, duration_ms: int = 250) -> bool:
+    def swipe(
+        self,
+        x1: int,
+        y1: int,
+        x2: int,
+        y2: int,
+        duration_ms: int = 250,
+        start_hold_ms: int = 0,
+        end_hold_ms: int = 60,
+    ) -> bool:
         if not self._lib or self._cid <= 0:
             return False
         if not (hasattr(self._lib, "nemu_input_event_touch_down") and hasattr(self._lib, "nemu_input_event_touch_up")):
             return False
+        if self._lib.nemu_input_event_touch_down(self._cid, 0, int(x1), int(y1)) != 0:
+            return False
+        if start_hold_ms > 0:
+            time.sleep(start_hold_ms / 1000.0)
         steps = max(4, int(duration_ms / 18))
         dt = max(0.01, (duration_ms / 1000.0) / steps)
-        for i in range(steps + 1):
+        for i in range(1, steps + 1):
             t = i / steps
             cx = int(x1 + (x2 - x1) * t)
             cy = int(y1 + (y2 - y1) * t)
             if self._lib.nemu_input_event_touch_down(self._cid, 0, cx, cy) != 0:
                 return False
             time.sleep(dt)
+        if end_hold_ms > 0:
+            time.sleep(end_hold_ms / 1000.0)
         return self._lib.nemu_input_event_touch_up(self._cid, 0) == 0
 
     def close(self) -> None:
@@ -239,13 +254,24 @@ class UniversalDevice:
             check=True,
         )
 
-    def swipe(self, x1: int, y1: int, x2: int, y2: int, duration_ms: int = 250) -> None:
+    def swipe(
+        self,
+        x1: int,
+        y1: int,
+        x2: int,
+        y2: int,
+        duration_ms: int = 250,
+        start_hold_ms: int = 0,
+        end_hold_ms: int = 60,
+    ) -> None:
         if self.backend == "none":
             self.connect()
         if self.backend == "maafw" and self._maafw_ctrl is not None:
             self._maafw_ctrl.post_swipe(int(x1), int(y1), int(x2), int(y2), int(duration_ms)).wait()
             return
-        if self.backend == "nemu_ipc" and self._nemu is not None and self._nemu.swipe(x1, y1, x2, y2, duration_ms):
+        if self.backend == "nemu_ipc" and self._nemu is not None and self._nemu.swipe(
+            x1, y1, x2, y2, duration_ms, start_hold_ms=start_hold_ms, end_hold_ms=end_hold_ms
+        ):
             return
         subprocess.run(
             [

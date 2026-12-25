@@ -17,14 +17,18 @@ from core.loop import UniversalGameLoop
 from core.memory import GameMemory
 from core.perception import LocalVision
 from core.safety import SafetyGuard
+from core.som import annotate_som
+from core.watcher import run_watch_rules
 from games.arknights.adapter import _is_battle_active
 from games.arknights.compiler import (
     compile_playbook_to_copilot,
     fetch_or_load_level_json,
+    get_stage_tile_summary,
     sanitize_copilot_opers,
     validate_copilot_tiles,
 )
-from games.arknights.planner import auto_plan_stage
+from games.arknights.planner import auto_plan_stage, filter_copilot_actions
+from games.arknights.tile_overlay import draw_arknights_tiles_overlay, project_stage_tiles
 
 
 class _FakeDevice:
@@ -203,6 +207,123 @@ class TestCyberHandheld(unittest.TestCase):
         hud_img[int(900 * 0.025) : int(900 * 0.060), int(1600 * 0.385) : int(1600 * 0.415)] = (30, 120, 220)
         hud_img[int(900 * 0.02) : int(900 * 0.07), int(1600 * 0.525) : int(1600 * 0.560)] = (220, 145, 50)
         self.assertTrue(_is_battle_active(hud_img, vision=None))
+
+    def test_10_prts_plus_action_filter_and_tile_summary(self):
+        raw_content = {
+            "actions": [
+                {"type": "Output", "doc": "spam warning"},
+                {"type": "SpeedUp"},
+                {"type": "Deploy", "name": "炎熔", "location": [4, 3], "direction": "Left", "costs": 27},
+                {"type": "Skill", "name": "炎熔"},
+                {"type": "Retreat", "name": "芬"},
+                {"type": "SkillDaemon"},
+            ]
+        }
+        kept = filter_copilot_actions(raw_content)
+        self.assertEqual([a["type"] for a in kept], ["SpeedUp", "Deploy", "Skill", "Retreat", "SkillDaemon"])
+        self.assertEqual(kept[1]["costs"], 27)
+        lvl = fetch_or_load_level_json("0-7")
+        if lvl and lvl.exists():
+            summary = get_stage_tile_summary("0-7")
+            self.assertTrue(summary["found"])
+            self.assertGreater(len(summary["melee_tiles"]), 0)
+            self.assertGreater(len(summary["ranged_tiles"]), 0)
+            self.assertIn("M", summary["ascii_map"])
+            self.assertIn("R", summary["ascii_map"])
+
+    def test_11_tile_overlay_projection(self):
+        with tempfile.TemporaryDirectory() as td:
+            tp_dir = pathlib.Path(td) / "resource" / "Arknights-Tile-Pos"
+            tp_dir.mkdir(parents=True)
+            tiles = [[{"heightType": 1, "buildableType": 0} for _ in range(8)] for _ in range(7)]
+            tiles[3][4] = {"heightType": 1, "buildableType": 2}  # RANGED center
+            tiles[2][3] = {"heightType": 0, "buildableType": 1}  # MELEE
+            sample = {
+                "code": "0-9",
+                "stageId": "main_00-09",
+                "levelId": "obt/main/level_main_00-09",
+                "name": "临光",
+                "width": 8,
+                "height": 7,
+                "view": [[0.0, -4.81, -7.76], [0.5975, -5.31, -8.6421]],
+                "tiles": tiles,
+            }
+            (tp_dir / "main_00-09-obt-main-level_main_00-09.json").write_text(json.dumps(sample), encoding="utf-8")
+            proj = project_stage_tiles("0-9", 1600, 900, maa_dir=td)
+            self.assertTrue(proj["ok"])
+            self.assertEqual(len(proj["melee_tiles"]), 1)
+            self.assertEqual(len(proj["ranged_tiles"]), 1)
+            rx, ry = proj["ranged_tiles"][0]["x"], proj["ranged_tiles"][0]["y"]
+            self.assertTrue(0 < rx < 1600 and 0 < ry < 900)
+            frame = np.zeros((900, 1600, 3), dtype=np.uint8)
+            out, info = draw_arknights_tiles_overlay(frame, "0-9", maa_dir=td, preview_width=800)
+            self.assertEqual(out.shape, (450, 800, 3))
+            self.assertTrue(info["ok"])
+            self.assertGreater(int(out.sum()), 0)
+
+    def test_12_som_annotator(self):
+        class _MockSomVision(LocalVision):
+            def ocr_boxes(self, img_bgr, roi=None):
+                return [
+                    {"text": "开始行动", "score": 0.98, "box": [1200, 700, 1480, 780], "center": (1340, 740)},
+                    {"text": "演习", "score": 0.95, "box": [950, 700, 1120, 780], "center": (1035, 740)},
+                    {"text": "noise", "score": 0.20, "box": [10, 10, 40, 30], "center": (25, 20)},
+                ]
+
+        img = np.zeros((900, 1600, 3), dtype=np.uint8)
+        out, elems = annotate_som(img, _MockSomVision(), preview_width=800)
+        self.assertEqual(out.shape, (450, 800, 3))
+        self.assertEqual(len(elems), 2)
+        self.assertEqual(elems[0]["tag"], "@1")
+        self.assertEqual(elems[0]["text"], "演习")
+        self.assertEqual(elems[1]["tag"], "@2")
+        self.assertEqual(elems[1]["x"], 1340)
+
+    def test_13_watch_and_act_engine(self):
+        class _MockDev:
+            def __init__(self):
+                self.taps = []
+                self.calls = 0
+
+            def screencap(self):
+                self.calls += 1
+                return np.zeros((720, 1280, 3), dtype=np.uint8)
+
+            def tap(self, x, y):
+                self.taps.append((x, y))
+
+            def swipe(self, x1, y1, x2, y2, duration_ms=250, start_hold_ms=0, end_hold_ms=60):
+                return None
+
+        class _MockWatchVision(LocalVision):
+            def __init__(self):
+                super().__init__()
+                self.n = 0
+
+            def ocr_boxes(self, img_bgr, roi=None):
+                self.n += 1
+                if self.n >= 2:
+                    return [{"text": "开始行动", "score": 0.97, "box": [900, 600, 1100, 670], "center": (1000, 635)}]
+                return [{"text": "读取中", "score": 0.90, "box": [500, 300, 700, 350], "center": (600, 325)}]
+
+        dev = _MockDev()
+        res = run_watch_rules(
+            dev,
+            _MockWatchVision(),
+            rules=[
+                {
+                    "id": "click_start",
+                    "once": True,
+                    "when": {"text_present": ["开始行动"]},
+                    "actions": [{"action": "tap", "target": "开始行动"}],
+                }
+            ],
+            max_duration_sec=3.0,
+            poll_interval_ms=80,
+        )
+        self.assertEqual(res["finished_reason"], "all_rules_fired")
+        self.assertEqual(dev.taps, [(1000, 635)])
+        self.assertEqual(len(res["triggered"]), 1)
 
 
 if __name__ == "__main__":
