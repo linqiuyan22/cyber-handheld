@@ -655,22 +655,44 @@ def build_stage_tactical_briefing(
     roster: Optional[Sequence[str]] = None,
     guide: Optional[Dict[str, Any]] = None,
     memory_notes: Optional[List[str]] = None,
-    strategy_limit: int = 3,
+    strategy_limit: int = 2,
 ) -> Dict[str, Any]:
-    """Build a complete tactical briefing: PRTS Wiki + exact tile map + full prts.maa.plus strategies + auto-plan."""
+    """Build a compact tactical briefing: PRTS Wiki + exact tile map + top prts.maa.plus strategies."""
     sid = stage_id.strip().upper()
     tile_summary = get_stage_tile_summary(sid)
     strategies = fetch_prts_plus_strategies(sid, limit=strategy_limit, roster=roster, fetch_details=True)
-    compact_strategies = [
-        {k: v for k, v in st.items() if k != "raw_copilot"}
-        for st in strategies
-    ]
+
+    def _fmt_step(a: Dict[str, Any]) -> str:
+        at = str(a.get("type") or "")
+        if at == "Deploy":
+            parts = [f"Deploy {a.get('name','')}@{a.get('location','')} {a.get('direction','')}"]
+            if a.get("costs"):
+                parts.append(f"c>={a['costs']}")
+            if a.get("kills"):
+                parts.append(f"k>={a['kills']}")
+            return " ".join(parts)
+        if at in ("Skill", "Retreat"):
+            return f"{at} {a.get('name','')}"
+        return at
+
+    compact_strategies: List[Dict[str, Any]] = []
+    for st in strategies:
+        entry: Dict[str, Any] = {
+            "id": st.get("id"),
+            "views": st.get("views"),
+            "opers": (st.get("opers") or [])[:12],
+            "steps": [_fmt_step(a) for a in (st.get("actions") or [])[:14]],
+        }
+        if st.get("roster_overlap") is not None:
+            entry["roster_overlap"] = st["roster_overlap"]
+        compact_strategies.append(entry)
+
     suggested_plan: Optional[Dict[str, Any]] = None
     try:
         planned = auto_plan_stage(sid, roster=roster, guide=guide, fetch_community=False)
         suggested_plan = {
             "summary": planned["briefing"]["summary"],
-            "actions": [a for a in (planned["copilot"].get("actions") or []) if a.get("type") in ("Deploy", "SpeedUp", "SkillDaemon")],
+            "steps": [_fmt_step(a) for a in (planned["copilot"].get("actions") or []) if a.get("type") in ("Deploy", "SpeedUp", "SkillDaemon")],
         }
     except Exception:
         suggested_plan = None
@@ -679,17 +701,14 @@ def build_stage_tactical_briefing(
         "stage_id": sid,
         "wiki": {
             "found": bool((guide or {}).get("found")),
-            "title": (guide or {}).get("title") or sid,
-            "url": (guide or {}).get("url") or "",
             "briefing": (guide or {}).get("briefing") or "",
-            "normal": (guide or {}).get("normal") or {},
         },
         "tiles": tile_summary,
         "prts_plus_strategies": compact_strategies,
         "memory_notes": list(memory_notes or []),
         "suggested_plan": suggested_plan,
         "tip": (
-            "可用 game_run_plan 直接跑你的 playbook（deploy 坐标直接填上面 [col, row]，严禁填 '.' 墙格）"
-            "或传 strategy_id 直接参考/复跑作业站方案。"
+            "调用 game_run_plan 时请传你自己的 playbook（坐标用上面 [col,row]，严禁填 '.' 墙格）"
+            "或务必传你当前编队的 roster，避免自动排阵选到未上场干员。"
         ),
     }

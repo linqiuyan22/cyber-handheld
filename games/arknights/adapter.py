@@ -465,6 +465,18 @@ class ArknightsAdapter(GameAdapter):
                 res_img = cand
             time.sleep(0.7)
         self.device.screencap(out_dir / "05_result.png")
+        result_texts: List[str] = []
+        battle_outcome = "unknown"
+        try:
+            r_boxes = self.vision.ocr_boxes(res_img)
+            result_texts = [str(b.get("text") or "").strip() for b in r_boxes[:12] if str(b.get("text") or "").strip()]
+            joined = " ".join(result_texts).upper()
+            if "任务失败" in joined or "MISSION FAILED" in joined:
+                battle_outcome = "failed"
+            elif "行动结束" in joined or "MISSION RESULTS" in joined:
+                battle_outcome = "cleared"
+        except Exception:
+            pass
 
         sanity_after = ""
         for step in range(8):
@@ -502,6 +514,8 @@ class ArknightsAdapter(GameAdapter):
             "guide_url": guide.get("url"),
             "sanity_before_ocr": sanity_before,
             "sanity_after_ocr": sanity_after,
+            "battle_outcome": battle_outcome,
+            "result_texts": result_texts,
             "redline_hint": redline,
             "skill_index_warnings": maa_res.get("skill_index_warnings", 0),
             "maa": maa_res,
