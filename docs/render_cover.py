@@ -1,5 +1,6 @@
-"""Render poetic antique editorial serif GitHub cover (1280x640 @ 2x) via handcrafted SVG + Canvas + Playwright.
+"""Render horizontal 2:1 asymmetric editorial spread GitHub cover (1280x640 @ 2x).
 
+Pure code: handcrafted SVG + Canvas patina + Playwright screenshot.
 Strictly zero AI image generation. Zero hardcoded user paths.
 Default output: docs/assets/cover-github.png
 """
@@ -50,10 +51,8 @@ def _build_font_css() -> str:
     canvas_fonts = home / ".agents" / "skills" / "canvas-design" / "canvas-fonts"
     user_fonts = local_app / "Microsoft" / "Windows" / "Fonts"
 
-    gloock = _find_font(canvas_fonts / "Gloock-Regular.ttf")
-    inst_it = _find_font(canvas_fonts / "InstrumentSerif-Italic.ttf")
     inst_reg = _find_font(canvas_fonts / "InstrumentSerif-Regular.ttf")
-    crimson_it = _find_font(canvas_fonts / "CrimsonPro-Italic.ttf")
+    inst_it = _find_font(canvas_fonts / "InstrumentSerif-Italic.ttf")
     italiana = _find_font(canvas_fonts / "Italiana-Regular.ttf")
     geist_mono = _find_font(canvas_fonts / "GeistMono-Regular.ttf")
     cjk_display = _find_font(
@@ -69,10 +68,8 @@ def _build_font_css() -> str:
         win_fonts / "STSONG.TTF",
     )
     blocks = [
-        _font_face_data("GloockSerif", gloock, style="normal", weight="400"),
-        _font_face_data("InstSerifIt", inst_it, style="italic", weight="400"),
-        _font_face_data("InstSerifReg", inst_reg, style="normal", weight="400"),
-        _font_face_data("CrimsonIt", crimson_it, style="italic", weight="400"),
+        _font_face_data("InstSerif", inst_reg, style="normal", weight="400"),
+        _font_face_data("InstSerif", inst_it, style="italic", weight="400"),
         _font_face_data("Italiana", italiana, style="normal", weight="400"),
         _font_face_data("GeistMono", geist_mono, style="normal", weight="400"),
         _font_face_data("DisplaySong", cjk_display, style="normal", weight="400"),
@@ -81,174 +78,8 @@ def _build_font_css() -> str:
     return "\n".join(b for b in blocks if b)
 
 
-def _wavy_strings(x0: float, y0: float, height: float, count: int = 5, spacing: float = 7.4, color: str = "#C3A367") -> str:
-    parts = []
-    segs = 20
-    for i in range(count):
-        bx = x0 + i * spacing
-        amp = 2.4 + (i % 2) * 0.55
-        phase = i * 0.38
-        d = []
-        for s in range(segs + 1):
-            t = s / segs
-            y = y0 + t * height
-            x = bx + math.sin(t * math.pi * 5.8 + phase) * amp
-            cmd = "M" if s == 0 else "L"
-            d.append(f"{cmd} {x:.1f},{y:.1f}")
-        op = 0.72 if i % 2 == 0 else 0.44
-        sw = 1.35 if i == count // 2 else 0.95
-        parts.append(
-            f'<path d="{" ".join(d)}" fill="none" stroke="{color}" '
-            f'stroke-opacity="{op:.2f}" stroke-width="{sw}" stroke-linecap="round"/>'
-        )
-    return "\n".join(parts)
-
-
-def _inlaid_border_v(x: float, y: float, cols: int, rows: int, cell: float, c_a: str, c_b: str, c_c: str) -> str:
-    """Softer inlaid slate/ivory/champagne geometric border strip (no harsh black/yellow checkerboard)."""
-    parts = []
-    for r in range(rows):
-        for c in range(cols):
-            idx = (r + c) % 3
-            col = c_a if idx == 0 else (c_b if idx == 1 else c_c)
-            op = 0.80 if col == c_b else (0.58 if col == c_c else 0.90)
-            parts.append(
-                f'<rect x="{x + c * cell:.1f}" y="{y + r * cell:.1f}" '
-                f'width="{cell - 1:.1f}" height="{cell - 1:.1f}" fill="{col}" fill-opacity="{op:.2f}"/>'
-            )
-    return "\n".join(parts)
-
-
-def _mosaic_plinth(x: float, y: float, w: float, h: float, cols: int, rows: int, palette: list[str], seed_off: int = 0) -> str:
-    cw = w / cols
-    ch = h / rows
-    parts = []
-    for r in range(rows):
-        for c in range(cols):
-            x0, y0 = x + c * cw, y + r * ch
-            x1, y1 = x0 + cw, y0 + ch
-            i1 = (r * 7 + c * 11 + seed_off) % len(palette)
-            i2 = (r * 5 + c * 13 + seed_off + 2) % len(palette)
-            if (r + c + seed_off) % 2 == 0:
-                parts.append(f'<polygon points="{x0:.1f},{y0:.1f} {x1:.1f},{y0:.1f} {x0:.1f},{y1:.1f}" fill="{palette[i1]}" stroke="#1A202E" stroke-width="0.6" stroke-opacity="0.40"/>')
-                parts.append(f'<polygon points="{x1:.1f},{y0:.1f} {x1:.1f},{y1:.1f} {x0:.1f},{y1:.1f}" fill="{palette[i2]}" stroke="#1A202E" stroke-width="0.6" stroke-opacity="0.40"/>')
-            else:
-                parts.append(f'<polygon points="{x0:.1f},{y0:.1f} {x1:.1f},{y0:.1f} {x1:.1f},{y1:.1f}" fill="{palette[i1]}" stroke="#1A202E" stroke-width="0.6" stroke-opacity="0.40"/>')
-                parts.append(f'<polygon points="{x0:.1f},{y0:.1f} {x1:.1f},{y1:.1f} {x0:.1f},{y1:.1f}" fill="{palette[i2]}" stroke="#1A202E" stroke-width="0.6" stroke-opacity="0.40"/>')
-    return "\n".join(parts)
-
-
-def _fluted_column(x: float, y: float, w: float, h: float) -> str:
-    """Muted champagne-gold fluted classical column stub with parchment volutes."""
-    cap_h = 20
-    neck_h = 7
-    base_h = 16
-    shaft_y = y + cap_h + neck_h
-    shaft_h = h - cap_h - neck_h - base_h
-    cx = x + w / 2
-    flutes = []
-    n_flutes = 6
-    fw = (w - 16) / n_flutes
-    for i in range(n_flutes):
-        fx = x + 8 + i * fw
-        flutes.append(
-            f'<rect x="{fx:.1f}" y="{shaft_y:.1f}" width="{fw * 0.50:.1f}" height="{shaft_h:.1f}" '
-            f'fill="#6B5430" fill-opacity="0.42"/>'
-            f'<rect x="{fx + fw * 0.50:.1f}" y="{shaft_y:.1f}" width="{fw * 0.22:.1f}" height="{shaft_h:.1f}" '
-            f'fill="#F5EEE2" fill-opacity="0.22"/>'
-        )
-    return f"""
-    <g>
-      <rect x="{x - 12:.1f}" y="{y:.1f}" width="{w + 24:.1f}" height="8" fill="#EFE7D6"/>
-      <rect x="{x - 8:.1f}" y="{y + 8:.1f}" width="{w + 16:.1f}" height="{cap_h - 8:.1f}" fill="url(#champagneCol)"/>
-      <circle cx="{x - 3:.1f}" cy="{y + 13:.1f}" r="6.5" fill="#F2EAD9" stroke="#90723F" stroke-width="1.3"/>
-      <circle cx="{x + w + 3:.1f}" cy="{y + 13:.1f}" r="6.5" fill="#F2EAD9" stroke="#90723F" stroke-width="1.3"/>
-      <circle cx="{x - 3:.1f}" cy="{y + 13:.1f}" r="2.0" fill="#90723F"/>
-      <circle cx="{x + w + 3:.1f}" cy="{y + 13:.1f}" r="2.0" fill="#90723F"/>
-      <rect x="{x - 2:.1f}" y="{y + cap_h:.1f}" width="{w + 4:.1f}" height="{neck_h}" fill="#8B6F3E"/>
-      <rect x="{x:.1f}" y="{shaft_y:.1f}" width="{w:.1f}" height="{shaft_h:.1f}" fill="url(#champagneCol)"/>
-      {"".join(flutes)}
-      <rect x="{x - 6:.1f}" y="{y + h - base_h:.1f}" width="{w + 12:.1f}" height="7" fill="#C3A367"/>
-      <rect x="{x - 10:.1f}" y="{y + h - 9:.1f}" width="{w + 20:.1f}" height="9" fill="#E8DBC6"/>
-      <line x1="{cx + w/2 - 2:.1f}" y1="{shaft_y:.1f}" x2="{cx + w/2 - 2:.1f}" y2="{shaft_y + shaft_h:.1f}" stroke="#1E1811" stroke-opacity="0.38" stroke-width="2.5"/>
-    </g>
-    """
-
-
-def _botanical_filigree_pattern() -> str:
-    """Delicate etched champagne-gold & dusty-plum leaf filigree inside the right burgundy-charcoal alcove."""
-    return (
-        '<pattern id="burgundyBotanical" width="52" height="66" patternUnits="userSpaceOnUse">'
-        '<rect width="52" height="66" fill="#231A20"/>'
-        '<path d="M 26,6 C 14,20 14,38 26,52 C 38,38 38,20 26,6 Z" fill="#2E2027" stroke="#C3A367" stroke-opacity="0.22" stroke-width="0.9"/>'
-        '<path d="M 26,10 L 26,49" stroke="#C3A367" stroke-opacity="0.20" stroke-width="0.7"/>'
-        '<path d="M 26,22 L 18,17 M 26,22 L 34,17 M 26,33 L 17,27 M 26,33 L 35,27" stroke="#C3A367" stroke-opacity="0.16" stroke-width="0.65"/>'
-        '<path d="M 0,38 C 10,47 10,59 0,68" fill="none" stroke="#855A5E" stroke-opacity="0.26" stroke-width="1.3"/>'
-        '<path d="M 52,38 C 42,47 42,59 52,68" fill="none" stroke="#855A5E" stroke-opacity="0.26" stroke-width="1.3"/>'
-        '<circle cx="26" cy="59" r="1.8" fill="#C3A367" fill-opacity="0.28"/>'
-        '</pattern>'
-    )
-
-
-def _handheld_emblem(cx: float, cy: float) -> str:
-    """Refined parchment-ivory & champagne-gold handheld-lyre crest emblem (zero loud red stripe)."""
-    return f"""
-    <g transform="translate({cx},{cy})">
-      <path d="M -28,-30 C -37,-8 -33,14 -16,25 C -8,31 8,31 16,25 C 33,14 37,-8 28,-30"
-            fill="none" stroke="#E2C891" stroke-width="1.7" stroke-linecap="round" stroke-opacity="0.92"/>
-      <path d="M -21,-26 C -28,-7 -24,10 -12,19 C -6,24 6,24 12,19 C 24,10 28,-7 21,-26"
-            fill="none" stroke="#F5EEE2" stroke-width="0.85" stroke-opacity="0.58"/>
-      <path d="M -31,-30 H -20 M 20,-30 H 31" stroke="#E2C891" stroke-width="1.8" stroke-linecap="round"/>
-      <polygon points="0,-24 14,-8 0,8 -14,-8" fill="#141824" stroke="#F5EEE2" stroke-width="1.5"/>
-      <path d="M 0,-18 Q 1.4,-9.4 10,-8 Q 1.4,-6.6 0,2 Q -1.4,-6.6 -10,-8 Q -1.4,-9.4 0,-18 Z" fill="#F5EEE2"/>
-      <path d="M -18,-6 H -14 M -16,-8 V -4" stroke="#C3A367" stroke-width="1.35" stroke-linecap="round"/>
-      <circle cx="16.5" cy="-10" r="1.4" fill="#C3A367"/>
-      <circle cx="16.5" cy="-5.5" r="1.4" fill="#F5EEE2"/>
-      <path d="M -18,30 H 18" stroke="#E2C891" stroke-width="1.6" stroke-linecap="round"/>
-      <polygon points="0,25.5 4.5,30 0,34.5 -4.5,30" fill="#5D2229" stroke="#E2C891" stroke-width="1.05"/>
-      <path d="M -34,26 C -24,35 -12,38 -3,37" fill="none" stroke="#E2C891" stroke-width="1.0" stroke-linecap="round" stroke-opacity="0.72"/>
-      <path d="M 34,26 C 24,35 12,38 3,37" fill="none" stroke="#E2C891" stroke-width="1.0" stroke-linecap="round" stroke-opacity="0.72"/>
-    </g>
-    """
-
-
-def _spire_botanical_scroll(side: int) -> str:
-    """Delicate etched champagne-gold botanical sprig along the sanctuary inner pilasters."""
-    sx = 640 + side * 204
-    return f"""
-    <g opacity="0.54" transform="translate({sx},0) scale({side},1)">
-      <path d="M 0,536 C -11,490 9,450 -7,406 C -15,378 -4,354 -10,326" fill="none" stroke="#C3A367" stroke-width="1.15" stroke-opacity="0.72"/>
-      <path d="M -2,502 C -17,491 -22,478 -14,475 C -6,472 0,485 -2,502 Z" fill="none" stroke="#C3A367" stroke-width="0.95"/>
-      <path d="M 2,468 C 16,458 20,446 12,443 C 4,440 0,452 2,468 Z" fill="none" stroke="#C3A367" stroke-width="0.95"/>
-      <path d="M -4,430 C -19,420 -23,408 -15,405 C -7,402 -2,414 -4,430 Z" fill="none" stroke="#C3A367" stroke-width="0.95"/>
-      <path d="M -3,392 C 11,382 14,370 6,367 C -2,364 -3,376 -3,392 Z" fill="none" stroke="#C3A367" stroke-width="0.95"/>
-      <path d="M -8,358 C -21,348 -23,338 -16,335 C -9,332 -5,344 -8,358 Z" fill="none" stroke="#C3A367" stroke-width="0.95"/>
-      <circle cx="-10" cy="324" r="2.1" fill="#E2C891"/>
-    </g>
-    """
-
-
-def _build_astrolabe_rays(cx: float, cy: float) -> str:
-    parts = []
-    for idx, deg in enumerate(range(-170, 11, 12)):
-        rad = math.radians(deg)
-        r_in = 18
-        r_out = 195 if idx % 2 == 0 else 148
-        spread = 0.055 if idx % 2 == 0 else 0.025
-        x1, y1 = cx + math.cos(rad - spread) * r_in, cy + math.sin(rad - spread) * r_in
-        x2, y2 = cx + math.cos(rad) * r_out, cy + math.sin(rad) * r_out
-        x3, y3 = cx + math.cos(rad + spread) * r_in, cy + math.sin(rad + spread) * r_in
-        parts.append(
-            f'<polygon points="{x1:.1f},{y1:.1f} {x2:.1f},{y2:.1f} {x3:.1f},{y3:.1f}" '
-            f'fill="#E2C891" fill-opacity="{0.36 if idx % 2 == 0 else 0.18:.2f}"/>'
-        )
-    parts.append(f'<circle cx="{cx}" cy="{cy}" r="118" fill="none" stroke="#E2C891" stroke-opacity="0.28" stroke-width="0.9" stroke-dasharray="3 5"/>')
-    parts.append(f'<circle cx="{cx}" cy="{cy}" r="82" fill="none" stroke="#F5EEE2" stroke-opacity="0.22" stroke-width="0.7"/>')
-    return "\n".join(parts)
-
-
-def _star4(cx: float, cy: float, r: float, color: str = "#E2C891", op: float = 0.85) -> str:
-    ir = r * 0.22
+def _star4(cx: float, cy: float, r: float, color: str = "#DFC48D", op: float = 0.90) -> str:
+    ir = r * 0.20
     return (
         f'<path d="M {cx:.1f},{cy - r:.1f} Q {cx + ir:.1f},{cy - ir:.1f} {cx + r:.1f},{cy:.1f} '
         f'Q {cx + ir:.1f},{cy + ir:.1f} {cx:.1f},{cy + r:.1f} Q {cx - ir:.1f},{cy + ir:.1f} '
@@ -257,61 +88,68 @@ def _star4(cx: float, cy: float, r: float, color: str = "#E2C891", op: float = 0
     )
 
 
+def _compass_rays(cx: float, cy: float, r_in: float, r_out_maj: float, r_out_min: float) -> str:
+    parts = []
+    for i in range(16):
+        ang = math.radians(i * 22.5)
+        r_out = r_out_maj if i % 4 == 0 else (r_out_min if i % 2 == 0 else r_out_min * 0.65)
+        x1, y1 = cx + math.cos(ang) * r_in, cy + math.sin(ang) * r_in
+        x2, y2 = cx + math.cos(ang) * r_out, cy + math.sin(ang) * r_out
+        sw = 0.95 if i % 4 == 0 else 0.55
+        op = 0.54 if i % 4 == 0 else 0.28
+        parts.append(f'<line x1="{x1:.1f}" y1="{y1:.1f}" x2="{x2:.1f}" y2="{y2:.1f}" stroke="#DFC48D" stroke-opacity="{op}" stroke-width="{sw}"/>')
+    return "\n".join(parts)
+
+
+def _mosaic_frieze(x: float, y: float, w: float, h: float, cols: int, rows: int) -> str:
+    """Clean Bauhaus/Art-Deco inlaid stone mosaic frieze bounded inside the art plate."""
+    palette = ["#F2EAD9", "#D7BA83", "#4D6485", "#33455F", "#7E3136", "#1D2433", "#A4844C"]
+    cw = w / cols
+    ch = h / rows
+    parts = []
+    for r in range(rows):
+        for c in range(cols):
+            x0, y0 = x + c * cw, y + r * ch
+            x1, y1 = x0 + cw, y0 + ch
+            k = (r * 3 + c * 5) % 4
+            p1 = palette[(r * 7 + c * 11) % len(palette)]
+            p2 = palette[(r * 5 + c * 13 + 3) % len(palette)]
+            if k == 0:
+                parts.append(f'<polygon points="{x0:.1f},{y0:.1f} {x1:.1f},{y0:.1f} {x0:.1f},{y1:.1f}" fill="{p1}"/>')
+                parts.append(f'<polygon points="{x1:.1f},{y0:.1f} {x1:.1f},{y1:.1f} {x0:.1f},{y1:.1f}" fill="{p2}"/>')
+            elif k == 1:
+                parts.append(f'<polygon points="{x0:.1f},{y0:.1f} {x1:.1f},{y0:.1f} {x1:.1f},{y1:.1f}" fill="{p1}"/>')
+                parts.append(f'<polygon points="{x0:.1f},{y0:.1f} {x1:.1f},{y1:.1f} {x0:.1f},{y1:.1f}" fill="{p2}"/>')
+            elif k == 2:
+                parts.append(f'<rect x="{x0:.1f}" y="{y0:.1f}" width="{cw:.1f}" height="{ch:.1f}" fill="{p1}"/>')
+                parts.append(f'<circle cx="{(x0 + x1)/2:.1f}" cy="{(y0 + y1)/2:.1f}" r="{min(cw, ch)*0.34:.1f}" fill="{p2}"/>')
+            else:
+                parts.append(f'<rect x="{x0:.1f}" y="{y0:.1f}" width="{cw:.1f}" height="{ch:.1f}" fill="{p2}"/>')
+                parts.append(f'<polygon points="{(x0+x1)/2:.1f},{y0+3:.1f} {x1-3:.1f},{(y0+y1)/2:.1f} {(x0+x1)/2:.1f},{y1-3:.1f} {x0+3:.1f},{(y0+y1)/2:.1f}" fill="{p1}"/>')
+            # Thin mortar hairline
+            parts.append(f'<rect x="{x0:.1f}" y="{y0:.1f}" width="{cw:.1f}" height="{ch:.1f}" fill="none" stroke="#141925" stroke-width="0.8" stroke-opacity="0.55"/>')
+    return "\n".join(parts)
+
+
 def _render_html(font_css: str) -> str:
-    left_strings = _wavy_strings(316, 24, 248, count=5, spacing=7.2, color="#C3A367")
-    right_strings = _wavy_strings(930, 24, 304, count=5, spacing=7.2, color="#C3A367")
+    # Right art-book plate geometry
+    px, py, pw, ph = 744, 62, 474, 512
+    frieze_h = 108
+    frieze_y = py + ph - frieze_h  # 466
+    arch_cx = px + pw / 2  # 981
+    arch_rx = 180
+    arch_top_y = py + 236  # springline y=298 -> apex at y=118
 
-    border_far_l = _inlaid_border_v(18, 128, 2, 16, 12.5, "#1E2534", "#D8C5A2", "#4B5F7D")
-    border_far_r = _inlaid_border_v(1238, 128, 2, 16, 12.5, "#1E2534", "#D8C5A2", "#6E3A42")
+    mosaic = _mosaic_frieze(px, frieze_y, pw, frieze_h, cols=8, rows=2)
+    rays = _compass_rays(arch_cx, 232, 30, 148, 96)
 
-    mosaic_palette_l = ["#F2EAD9", "#D5B982", "#9E8250", "#485A75", "#2B364A", "#6E2C33"]
-    mosaic_palette_r = ["#EFE5D2", "#CFAF76", "#8F7343", "#4B5F7D", "#222836", "#5D2229"]
-
-    mosaic_l_top = _mosaic_plinth(0, 488, 378, 92, 9, 2, mosaic_palette_l, seed_off=1)
-    mosaic_r_top = _mosaic_plinth(902, 488, 378, 92, 9, 2, mosaic_palette_r, seed_off=5)
-
-    base_tiles_l = "".join(
-        f'<rect x="{c * 24:.1f}" y="{580 + r * 20:.1f}" width="24" height="20" '
-        f'fill="{"#364760" if (r + c) % 3 == 0 else ("#C3A367" if (r + c) % 3 == 1 else "#1D2230")}" '
-        f'fill-opacity="{"0.82" if (r + c) % 3 == 1 else "0.94"}"/>'
-        for r in range(3)
-        for c in range(16)
-    )
-    base_tiles_r = "".join(
-        f'<rect x="{896 + c * 24:.1f}" y="{580 + r * 20:.1f}" width="24" height="20" '
-        f'fill="{"#5D2229" if (r + c) % 3 == 0 else ("#C3A367" if (r + c) % 3 == 1 else "#1D2230")}" '
-        f'fill-opacity="{"0.78" if (r + c) % 3 == 1 else "0.92"}"/>'
-        for r in range(3)
-        for c in range(16)
-    )
-
-    col_left = _fluted_column(52, 388, 70, 112)
-    col_right = _fluted_column(1158, 388, 70, 112)
-
-    stairs_svg = """
-    <g>
-      <polygon points="108,488 108,448 160,448 160,414 212,414 212,380 264,380 264,346 316,346 316,314 366,314 366,488" fill="#EFE7D8"/>
-      <rect x="108" y="448" width="52" height="4" fill="#CFC0A5"/>
-      <rect x="160" y="414" width="52" height="4" fill="#CFC0A5"/>
-      <rect x="212" y="380" width="52" height="4" fill="#CFC0A5"/>
-      <rect x="264" y="346" width="52" height="4" fill="#CFC0A5"/>
-      <rect x="316" y="314" width="50" height="4" fill="#CFC0A5"/>
-      <line x1="160" y1="448" x2="160" y2="488" stroke="#90723F" stroke-width="0.8" stroke-opacity="0.28"/>
-      <line x1="212" y1="414" x2="212" y2="488" stroke="#90723F" stroke-width="0.8" stroke-opacity="0.28"/>
-      <line x1="264" y1="380" x2="264" y2="488" stroke="#90723F" stroke-width="0.8" stroke-opacity="0.28"/>
-      <line x1="316" y1="346" x2="316" y2="488" stroke="#90723F" stroke-width="0.8" stroke-opacity="0.28"/>
-      <g fill="#F5EEE2" stroke="#2B3345" stroke-width="1.05">
-        <path d="M 182,414 L 184,394 L 192,394 L 194,414 Z"/>
-        <circle cx="188" cy="389" r="4.2"/>
-        <path d="M 234,380 L 236,360 L 244,360 L 246,380 Z"/>
-        <circle cx="240" cy="355" r="4.2"/>
-        <path d="M 286,346 L 288,326 L 296,326 L 298,346 Z"/>
-        <circle cx="292" cy="321" r="4.2"/>
-        <path d="M 337,314 L 339,294 L 346,294 L 348,314 Z"/>
-        <circle cx="342.5" cy="289" r="3.9"/>
-      </g>
-    </g>
-    """
+    # Outer frame corner ticks
+    ticks = []
+    for (tx, ty, sx, sy) in ((20, 20, 1, 1), (1260, 20, -1, 1), (20, 620, 1, -1), (1260, 620, -1, -1)):
+        ticks.append(
+            f'<path d="M {tx},{ty + sy * 16} V {ty} H {tx + sx * 16}" fill="none" stroke="#DFC48D" stroke-width="1.35" stroke-opacity="0.72"/>'
+        )
+    ticks_svg = "\n".join(ticks)
 
     return f"""<!DOCTYPE html>
 <html lang="zh-CN">
@@ -322,455 +160,338 @@ def _render_html(font_css: str) -> str:
   * {{ box-sizing: border-box; margin: 0; padding: 0; }}
   html, body {{
     width: 1280px; height: 640px; overflow: hidden;
-    background: #12151E;
-    color: #F5EEE2;
+    background: #121621;
+    color: #F6EFE3;
     -webkit-font-smoothing: antialiased;
   }}
   .canvas {{
     position: relative;
     width: 1280px; height: 640px; overflow: hidden;
-    background: #12151E;
+    background:
+      radial-gradient(ellipse 680px 540px at 26% 42%, rgba(77, 100, 133, 0.24) 0%, rgba(25, 32, 48, 0.08) 54%, transparent 80%),
+      radial-gradient(ellipse 520px 420px at 78% 36%, rgba(190, 158, 98, 0.14) 0%, transparent 66%),
+      radial-gradient(ellipse 460px 320px at 56% 90%, rgba(126, 49, 54, 0.12) 0%, transparent 72%),
+      linear-gradient(128deg, #10141F 0%, #151B29 48%, #192030 78%, #12151E 100%);
   }}
   .layer {{ position: absolute; inset: 0; width: 1280px; height: 640px; pointer-events: none; }}
-  .patina {{ opacity: 0.42; mix-blend-mode: overlay; }}
-  .grain {{ opacity: 0.50; mix-blend-mode: soft-light; }}
+  .patina {{ opacity: 0.36; mix-blend-mode: overlay; }}
+  .fibers {{ opacity: 0.42; mix-blend-mode: screen; }}
+  .grain {{ opacity: 0.48; mix-blend-mode: soft-light; }}
   .vignette {{
-    background: radial-gradient(ellipse 80% 82% at 50% 48%, transparent 50%, rgba(7, 9, 14, 0.50) 100%);
+    background: radial-gradient(ellipse 84% 84% at 50% 48%, transparent 56%, rgba(6, 8, 14, 0.48) 100%);
   }}
 
-  /* Art-directed editorial serif title lockup inside sanctuary spire */
-  .spire-title-wrap {{
+  /* Left open-canvas editorial typography */
+  .editorial-left {{
     position: absolute;
-    left: 380px; top: 196px; width: 520px;
-    text-align: center;
+    left: 82px; top: 96px; width: 610px;
     z-index: 6;
-    pointer-events: none;
   }}
-  .title-line1 {{
-    font-family: 'GloockSerif', Georgia, serif;
-    font-size: 76px;
-    line-height: 0.94;
-    letter-spacing: 0.09em;
-    padding-left: 0.09em;
-    color: #F6EFE3;
-    text-shadow: 0 2px 18px rgba(8, 10, 18, 0.55);
+  .eyebrow {{
+    display: flex; align-items: center; gap: 14px;
+    font-family: 'GeistMono', monospace;
+    font-size: 10px; letter-spacing: 0.26em;
+    color: #D8BC82;
+    text-transform: uppercase;
+    margin-bottom: 18px;
   }}
-  .title-ornament-bridge {{
-    width: 230px;
-    height: 16px;
-    margin: 7px auto 3px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 10px;
+  .eyebrow-rule {{
+    width: 42px; height: 1px;
+    background: linear-gradient(90deg, rgba(223, 196, 141, 0.35), rgba(223, 196, 141, 0.92));
   }}
-  .bridge-line {{
-    flex: 1;
-    height: 0.9px;
-    background: linear-gradient(90deg, rgba(226, 200, 145, 0.08), rgba(226, 200, 145, 0.78));
-  }}
-  .bridge-line.r {{
-    background: linear-gradient(270deg, rgba(226, 200, 145, 0.08), rgba(226, 200, 145, 0.78));
-  }}
-  .bridge-diamond {{
-    width: 7px; height: 7px;
-    border: 1.2px solid #E2C891;
-    transform: rotate(45deg);
-    background: #1A202E;
-  }}
-  .title-line2 {{
-    display: inline-flex;
-    align-items: baseline;
-    justify-content: center;
-    line-height: 0.92;
-    margin-top: -1px;
-  }}
-  .title-line2 .cap-h {{
-    font-family: 'GloockSerif', Georgia, serif;
-    font-size: 86px;
-    color: #F6EFE3;
-    letter-spacing: 0.01em;
-    text-shadow: 0 2px 18px rgba(8, 10, 18, 0.55);
-  }}
-  .title-line2 .rest-it {{
-    font-family: 'InstSerifIt', Georgia, serif;
-    font-style: italic;
-    font-size: 94px;
-    color: #EFE0C2;
-    letter-spacing: -0.008em;
-    margin-left: 1px;
-    text-shadow: 0 2px 18px rgba(8, 10, 18, 0.55);
-  }}
-  .swash-row {{
+  .title-en {{
     position: relative;
-    width: 390px;
-    margin: -2px auto 0;
-    height: 36px;
+    font-family: 'InstSerif', Georgia, serif;
+    font-weight: 400;
+    color: #F7F0E4;
+    line-height: 0.90;
+    letter-spacing: -0.02em;
+    text-shadow: 0 4px 24px rgba(6, 9, 16, 0.48);
   }}
-  .swash-svg {{
-    position: absolute;
-    left: 0; top: 0;
-    width: 390px; height: 34px;
+  .title-en .line-a {{
+    display: block;
+    font-style: normal;
+    font-size: 132px;
   }}
-  .companion-note {{
-    position: absolute;
-    right: 22px; top: 7px;
-    font-family: 'CrimsonIt', Georgia, serif;
+  .title-en .line-b {{
+    display: block;
     font-style: italic;
-    font-size: 22px;
-    letter-spacing: 0.14em;
-    color: #E5CD96;
-    padding: 0 4px;
-    line-height: 1;
-    text-shadow: 0 2px 12px rgba(10, 12, 20, 0.92);
+    font-size: 136px;
+    color: #F0E1C4;
+    padding-left: 52px;
+    letter-spacing: -0.014em;
+    margin-top: -6px;
+  }}
+  .title-star {{
+    position: absolute;
+    left: 268px; top: 14px;
+    width: 34px; height: 28px;
+  }}
+  .companion-bar {{
+    margin-top: 10px;
+    padding-left: 52px;
+    width: 506px;
+    display: flex; align-items: center; gap: 14px;
+  }}
+  .companion-rule {{
+    flex: 1; height: 1px;
+    background: linear-gradient(90deg, rgba(223, 196, 141, 0.16), rgba(223, 196, 141, 0.88));
+  }}
+  .companion-word {{
+    font-family: 'Italiana', Georgia, serif;
+    font-size: 13px;
+    letter-spacing: 0.36em;
+    padding-left: 0.36em;
+    color: #DFC48D;
+    text-transform: uppercase;
   }}
   .title-zh-row {{
-    margin: 24px auto 0;
-    width: 330px;
-    display: flex; align-items: center; justify-content: center; gap: 13px;
-  }}
-  .zh-rule {{ flex: 1; height: 0.9px; background: rgba(226, 200, 145, 0.56); }}
-  .title-zh-balance {{
-    width: 20px; height: 20px;
-    display: inline-flex; align-items: center; justify-content: center;
-    flex-shrink: 0;
-  }}
-  .title-zh-balance::before {{
-    content: "";
-    width: 4.5px; height: 4.5px;
-    border: 1px solid rgba(226, 200, 145, 0.72);
-    transform: rotate(45deg);
+    margin-top: 30px;
+    display: flex; align-items: center; gap: 16px;
   }}
   .title-zh {{
     font-family: 'DisplaySong', 'Adobe Song Std', serif;
-    font-size: 28px;
-    letter-spacing: 0.34em;
-    padding-left: 0.34em;
-    color: #F4ECE0;
+    font-size: 38px;
+    letter-spacing: 0.24em;
+    color: #F6EFE3;
     line-height: 1;
   }}
   .wax-seal {{
     display: inline-flex; align-items: center; justify-content: center;
-    width: 20px; height: 20px;
-    background: #5D2229;
-    border: 1px solid #C3A367;
-    color: #F5EEE2;
+    width: 24px; height: 24px;
+    background: #68282E;
+    border: 1px solid #C9A96E;
+    color: #F6EFE3;
     font-family: 'DisplaySong', serif;
-    font-size: 11px;
+    font-size: 12.5px;
     line-height: 1;
-    flex-shrink: 0;
-    box-shadow: inset 0 0 0 1px rgba(245, 238, 226, 0.18);
+    transform: translateY(-1px);
+    box-shadow: inset 0 0 0 1px rgba(246, 239, 227, 0.18);
   }}
-  .title-sub {{
-    margin-top: 13px;
-    font-family: 'Italiana', Georgia, serif;
-    font-size: 12px;
-    letter-spacing: 0.28em;
-    padding-left: 0.28em;
-    color: #D6BA82;
-    text-transform: uppercase;
+  .zh-dash {{
+    width: 34px; height: 0.9px;
+    background: rgba(223, 196, 141, 0.56);
+    transform: translateY(-1px);
+  }}
+  .tagline {{
+    margin-top: 20px;
+    font-family: 'BodySong', 'Adobe Song Std', serif;
+    font-size: 15px;
+    line-height: 1.82;
+    letter-spacing: 0.06em;
+    color: rgba(244, 236, 222, 0.80);
+  }}
+  .tagline em {{
+    font-style: normal;
+    color: #E6CB94;
+    border-bottom: 0.8px solid rgba(223, 196, 141, 0.42);
+    padding-bottom: 1px;
   }}
 
-  /* Corner editorial metadata */
-  .meta-tl {{
-    position: absolute; top: 24px; left: 48px; z-index: 8;
-    font-family: 'GeistMono', monospace; font-size: 9.2px;
-    letter-spacing: 0.22em; color: rgba(226, 200, 145, 0.84);
-    border-left: 2px solid #C3A367;
-    padding-left: 9px;
+  /* Right plate inner header */
+  .plate-header {{
+    position: absolute;
+    left: {px + 18}px; top: {py + 15}px; width: {pw - 36}px;
+    display: flex; align-items: center; justify-content: space-between;
+    z-index: 7;
+    font-family: 'GeistMono', monospace;
+    font-size: 8.5px;
+    letter-spacing: 0.22em;
   }}
-  .meta-tl::after {{
-    content: "";
-    display: block;
-    width: 44px; height: 0.7px;
-    background: rgba(226, 200, 145, 0.38);
-    margin-top: 5px;
+  .plate-header .pl {{ color: rgba(223, 196, 141, 0.84); }}
+  .plate-header .pr {{ color: rgba(244, 236, 222, 0.56); letter-spacing: 0.20em; }}
+
+  /* Bottom editorial colophon */
+  .colophon {{
+    position: absolute;
+    left: 44px; right: 44px; bottom: 30px;
+    display: flex; align-items: center; justify-content: space-between;
+    z-index: 7;
+    font-family: 'GeistMono', monospace;
+    font-size: 9.2px;
+    letter-spacing: 0.20em;
+    text-transform: uppercase;
   }}
-  .meta-tr {{
-    position: absolute; top: 22px; right: 48px; z-index: 8;
-    text-align: right; color: #F5EEE2;
-  }}
-  .meta-tr .yr {{
-    font-family: 'GloockSerif', Georgia, serif;
-    font-size: 26px; line-height: 0.96; letter-spacing: 0.04em;
-    display: flex; align-items: center; justify-content: flex-end; gap: 9px;
-  }}
-  .meta-tr .yr-diamond {{
-    display: inline-block; width: 9px; height: 9px;
-    border: 1.3px solid #E2C891; background: #5D2229;
-    transform: rotate(45deg);
-  }}
-  .meta-tr .zh {{
-    font-family: 'DisplaySong', serif; font-size: 13.5px;
-    letter-spacing: 0.22em; color: #EFE7D6; margin-top: 3px;
-  }}
-  .meta-tr .tag {{
-    font-family: 'BodySong', serif; font-size: 10px;
-    letter-spacing: 0.14em; color: #C3A367; margin-top: 2px;
-  }}
-  .meta-bl {{
-    position: absolute; bottom: 18px; left: 48px; z-index: 8;
-    background: rgba(18, 21, 30, 0.92);
-    border-left: 2.5px solid #5D2229;
-    border-top: 0.7px solid rgba(226, 200, 145, 0.30);
-    border-right: 0.7px solid rgba(226, 200, 145, 0.30);
-    border-bottom: 0.7px solid rgba(226, 200, 145, 0.30);
-    padding: 7px 14px 6px;
-  }}
-  .meta-bl .line1 {{
-    font-family: 'BodySong', serif; font-size: 11.5px;
-    letter-spacing: 0.08em; color: #F2EAD9;
-  }}
-  .meta-bl .line2 {{
-    font-family: 'GeistMono', monospace; font-size: 8.6px;
-    letter-spacing: 0.18em; color: #C3A367; margin-top: 3px;
-  }}
-  .meta-br {{
-    position: absolute; bottom: 18px; right: 48px; z-index: 8;
-    background: rgba(18, 21, 30, 0.92);
-    padding: 8px 13px;
-    font-family: 'GeistMono', monospace; font-size: 9.6px;
-    letter-spacing: 0.20em; color: #E2C891;
-    border-right: 2.5px solid #C3A367;
-    border-top: 0.7px solid rgba(226, 200, 145, 0.30);
-    border-left: 0.7px solid rgba(226, 200, 145, 0.30);
-    border-bottom: 0.7px solid rgba(226, 200, 145, 0.30);
-  }}
+  .colophon .c-l {{ color: rgba(223, 196, 141, 0.78); }}
+  .colophon .c-r {{ color: rgba(244, 236, 222, 0.68); }}
 </style>
 </head>
 <body>
 <div class="canvas">
   <svg class="layer" viewBox="0 0 1280 640" xmlns="http://www.w3.org/2000/svg">
     <defs>
-      <linearGradient id="wingLeftBg" x1="0" y1="0" x2="1" y2="1">
-        <stop offset="0%" stop-color="#192030"/>
-        <stop offset="100%" stop-color="#12151E"/>
+      <linearGradient id="frescoSky" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="#3A4E6C"/>
+        <stop offset="48%" stop-color="#4B6282"/>
+        <stop offset="78%" stop-color="#727D8B"/>
+        <stop offset="100%" stop-color="#D7C3A1"/>
       </linearGradient>
-      <linearGradient id="wingRightBg" x1="1" y1="0" x2="0" y2="1">
-        <stop offset="0%" stop-color="#1A1D2B"/>
-        <stop offset="100%" stop-color="#12151E"/>
+      <linearGradient id="plateBg" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0%" stop-color="#192131"/>
+        <stop offset="100%" stop-color="#131722"/>
       </linearGradient>
-      <linearGradient id="frescoArchLeft" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0%" stop-color="#4B5F7D"/>
-        <stop offset="52%" stop-color="#314159"/>
-        <stop offset="100%" stop-color="#1A2232"/>
+      <linearGradient id="moonFoil" x1="0.1" y1="0" x2="0.9" y2="1">
+        <stop offset="0%" stop-color="#F2DFB4"/>
+        <stop offset="56%" stop-color="#CEAF72"/>
+        <stop offset="100%" stop-color="#8C6E3B"/>
       </linearGradient>
-      <linearGradient id="champagneCol" x1="0" y1="0" x2="1" y2="0">
-        <stop offset="0%" stop-color="#8A6E40"/>
-        <stop offset="28%" stop-color="#E2C891"/>
-        <stop offset="58%" stop-color="#C3A367"/>
-        <stop offset="100%" stop-color="#765D33"/>
+      <linearGradient id="handheldScreen" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0%" stop-color="#1B2335"/>
+        <stop offset="100%" stop-color="#111622"/>
       </linearGradient>
-      <linearGradient id="spireVelvet" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0%" stop-color="#1C2233"/>
-        <stop offset="46%" stop-color="#141824"/>
-        <stop offset="100%" stop-color="#0E111A"/>
-      </linearGradient>
-      <radialGradient id="spireSkylight" cx="50%" cy="22%" r="48%">
-        <stop offset="0%" stop-color="#E8DBC6" stop-opacity="0.11"/>
-        <stop offset="58%" stop-color="#4B5F7D" stop-opacity="0.06"/>
-        <stop offset="100%" stop-color="#141824" stop-opacity="0"/>
-      </radialGradient>
-      <linearGradient id="moonChampagne" x1="0.1" y1="0" x2="0.9" y2="1">
-        <stop offset="0%" stop-color="#E9D3A3"/>
-        <stop offset="58%" stop-color="#C3A367"/>
-        <stop offset="100%" stop-color="#7A6035"/>
-      </linearGradient>
-      <clipPath id="leftArchClip">
-        <path d="M 60,388 L 60,188 A 126,126 0 0 1 312,188 L 312,388 Z"/>
+      <clipPath id="plateClip">
+        <rect x="{px}" y="{py}" width="{pw}" height="{ph}"/>
       </clipPath>
-      <clipPath id="spireClip">
-        <path d="M 640,24 L 444,264 C 428,284 396,298 378,318 L 398,568 L 882,568 L 902,318 C 884,298 852,284 836,264 Z"/>
+      <clipPath id="romanArchClip">
+        <path d="M {arch_cx - arch_rx},{frieze_y} V {arch_top_y} A {arch_rx},{arch_rx} 0 0 1 {arch_cx + arch_rx},{arch_top_y} V {frieze_y} Z"/>
       </clipPath>
-      {_botanical_filigree_pattern()}
+      <mask id="crescentMask">
+        <rect x="{px}" y="{py}" width="{pw}" height="{ph}" fill="white"/>
+        <circle cx="{arch_cx + 16}" cy="212" r="50" fill="black"/>
+      </mask>
     </defs>
 
-    <!-- Soft nocturnal slate-indigo ground planes -->
-    <rect width="1280" height="640" fill="#12151E"/>
-    <rect x="0" y="0" width="404" height="488" fill="url(#wingLeftBg)"/>
-    <rect x="876" y="0" width="404" height="488" fill="url(#wingRightBg)"/>
-    <!-- Subtle diagonal fresco plane cuts -->
-    <polygon points="0,0 245,0 132,488 0,488" fill="#2A364B" fill-opacity="0.34"/>
-    <polygon points="1035,0 1280,0 1280,488 1148,488" fill="#3B232A" fill-opacity="0.28"/>
-    <line x1="0" y1="14" x2="1280" y2="14" stroke="#C3A367" stroke-opacity="0.30" stroke-width="1"/>
+    <!-- Subtle editorial gridlines on left canvas -->
+    <line x1="704" y1="62" x2="704" y2="574" stroke="#DFC48D" stroke-opacity="0.14" stroke-width="0.8"/>
+    <line x1="44" y1="596" x2="1236" y2="596" stroke="#DFC48D" stroke-opacity="0.16" stroke-width="0.7"/>
 
-    <!-- ==================== LEFT WING (DUSTY PRUSSIAN SLATE) ==================== -->
-    <path d="M 60,388 L 60,188 A 126,126 0 0 1 312,188 L 312,388 Z" fill="url(#frescoArchLeft)"/>
-    <g clip-path="url(#leftArchClip)">
-      <circle cx="258" cy="204" r="134" fill="#161C2B" fill-opacity="0.58"/>
-      {_build_astrolabe_rays(224, 344)}
-      {_star4(186, 134, 22, "#F5EEE2", 0.90)}
-      <line x1="186" y1="90" x2="186" y2="178" stroke="#E2C891" stroke-width="0.9" stroke-opacity="0.46"/>
-    </g>
-    <path d="M 60,388 L 60,188 A 126,126 0 0 1 312,188 L 312,388" fill="none" stroke="#E2C891" stroke-width="1.35" stroke-opacity="0.72"/>
-    <path d="M 70,388 L 70,190 A 116,116 0 0 1 302,190 L 302,388" fill="none" stroke="#F5EEE2" stroke-width="0.65" stroke-opacity="0.24"/>
+    <!-- Outer museum frame & registration corner ticks -->
+    <rect x="20" y="20" width="1240" height="600" fill="none" stroke="#DFC48D" stroke-opacity="0.28" stroke-width="0.9"/>
+    <rect x="26" y="26" width="1228" height="588" fill="none" stroke="#F6EFE3" stroke-opacity="0.09" stroke-width="0.6"/>
+    {ticks_svg}
 
-    <!-- Recessed slate fluted arch pillar behind staircase -->
-    <rect x="130" y="294" width="64" height="194" fill="#20283A"/>
-    <path d="M 130,294 A 32,32 0 0 1 194,294" fill="#20283A"/>
-    <line x1="146" y1="274" x2="146" y2="488" stroke="#364760" stroke-width="1.8" stroke-opacity="0.65"/>
-    <line x1="162" y1="264" x2="162" y2="488" stroke="#364760" stroke-width="1.8" stroke-opacity="0.65"/>
-    <line x1="178" y1="274" x2="178" y2="488" stroke="#364760" stroke-width="1.8" stroke-opacity="0.65"/>
+    <!-- ==================== RIGHT FRAMED ART-BOOK PLATE ==================== -->
+    <!-- Soft shadow behind art plate -->
+    <rect x="{px + 8}" y="{py + 10}" width="{pw}" height="{ph}" fill="#07090F" fill-opacity="0.52"/>
+    <rect x="{px}" y="{py}" width="{pw}" height="{ph}" fill="url(#plateBg)"/>
 
-    {stairs_svg}
-    {border_far_l}
-    {left_strings}
+    <g clip-path="url(#plateClip)">
+      <!-- Subtle vertical atmospheric bands behind arch -->
+      <rect x="{px}" y="{py}" width="110" height="{ph - frieze_h}" fill="#212B3F" fill-opacity="0.45"/>
+      <rect x="{px + pw - 110}" y="{py}" width="110" height="{ph - frieze_h}" fill="#2B1F27" fill-opacity="0.34"/>
 
-    <!-- Lower-left inlaid stone mosaic plinth -->
-    <rect x="0" y="488" width="404" height="152" fill="#171B26"/>
-    {mosaic_l_top}
-    {base_tiles_l}
-    <line x1="0" y1="488" x2="404" y2="488" stroke="#E8DBC6" stroke-width="1.8"/>
+      <!-- Semicircular Roman Arch Fresco Window -->
+      <path d="M {arch_cx - arch_rx},{frieze_y} V {arch_top_y} A {arch_rx},{arch_rx} 0 0 1 {arch_cx + arch_rx},{arch_top_y} V {frieze_y} Z"
+            fill="url(#frescoSky)"/>
 
-    {col_left}
-    <polygon points="108,488 119,499 108,510 97,499" fill="#141824" stroke="#E2C891" stroke-width="1.3"/>
-    <polygon points="108,494 113,499 108,504 103,499" fill="#E2C891"/>
+      <g clip-path="url(#romanArchClip)">
+        <!-- Subtle architectural horizon sun-mist -->
+        <ellipse cx="{arch_cx}" cy="{frieze_y - 12}" rx="190" ry="72" fill="#F2E6CE" fill-opacity="0.28"/>
 
-    <!-- ==================== RIGHT WING (INDIGO MOON & BURGUNDY BOTANICAL) ==================== -->
-    <g>
-      <circle cx="1044" cy="146" r="106" fill="url(#moonChampagne)"/>
-      <circle cx="1008" cy="122" r="96" fill="#191D2A"/>
-      <circle cx="1044" cy="146" r="134" fill="none" stroke="#E2C891" stroke-opacity="0.22" stroke-width="0.9"/>
-      <circle cx="1044" cy="146" r="146" fill="none" stroke="#F5EEE2" stroke-opacity="0.12" stroke-width="0.7" stroke-dasharray="2 6"/>
-      {_star4(978, 92, 8.5, "#F5EEE2", 0.78)}
-      {_star4(1148, 224, 6.5, "#E2C891", 0.72)}
-    </g>
+        <!-- Fine engraved celestial astrolabe orbital rings -->
+        <circle cx="{arch_cx}" cy="232" r="142" fill="none" stroke="#F6EFE3" stroke-opacity="0.20" stroke-width="0.75"/>
+        <circle cx="{arch_cx}" cy="232" r="112" fill="none" stroke="#DFC48D" stroke-opacity="0.34" stroke-width="0.9" stroke-dasharray="3 5"/>
+        <circle cx="{arch_cx}" cy="232" r="78" fill="none" stroke="#DFC48D" stroke-opacity="0.42" stroke-width="0.8"/>
+        <ellipse cx="{arch_cx}" cy="232" rx="152" ry="52" transform="rotate(-18 {arch_cx} 232)" fill="none" stroke="#F6EFE3" stroke-opacity="0.24" stroke-width="0.75"/>
+        {rays}
 
-    <!-- Tall burgundy-charcoal botanical filigree alcove -->
-    <path d="M 968,488 L 968,334 A 120,120 0 0 1 1208,334 L 1208,488 Z" fill="url(#burgundyBotanical)"/>
-    <path d="M 968,488 L 968,334 A 120,120 0 0 1 1208,334 L 1208,488" fill="none" stroke="#C3A367" stroke-width="1.35" stroke-opacity="0.68"/>
-    <path d="M 980,488 L 980,336 A 108,108 0 0 1 1196,336 L 1196,488" fill="none" stroke="#E2C891" stroke-width="0.65" stroke-opacity="0.26"/>
+        <!-- True transparent-cutout matte champagne-gold crescent moon (zero flat cutout patch) -->
+        <circle cx="{arch_cx + 36}" cy="222" r="56" fill="url(#moonFoil)" mask="url(#crescentMask)"/>
 
-    {border_far_r}
-    {right_strings}
+        <!-- Crisp compass star inside astrolabe -->
+        {_star4(arch_cx - 34, 214, 16, "#F7F0E4", 0.94)}
+        {_star4(arch_cx + 84, 186, 8, "#F2DFB4", 0.86)}
+        {_star4(arch_cx - 102, 266, 7, "#F7F0E4", 0.72)}
 
-    <!-- Lower-right inlaid stone mosaic plinth -->
-    <rect x="876" y="488" width="404" height="152" fill="#171B26"/>
-    {mosaic_r_top}
-    {base_tiles_r}
-    <line x1="876" y1="488" x2="1280" y2="488" stroke="#E8DBC6" stroke-width="1.8"/>
+        <!-- Minimalist Art-Deco geometric handheld-window motif (lower-center arch) -->
+        <g transform="translate({arch_cx}, 372)">
+          <!-- Stepped ivory stone pedestal anchoring motif to frieze -->
+          <rect x="-126" y="74" width="252" height="22" fill="#E8DBC6"/>
+          <rect x="-126" y="92" width="252" height="4" fill="#181F2D" fill-opacity="0.22"/>
+          <rect x="-112" y="60" width="224" height="14" fill="#F4ECE0"/>
+          <rect x="-112" y="60" width="224" height="2" fill="#BE9E62" fill-opacity="0.65"/>
 
-    {col_right}
-    <polygon points="1172,488 1183,499 1172,510 1161,499" fill="#141824" stroke="#E2C891" stroke-width="1.3"/>
-    <polygon points="1172,494 1177,499 1172,504 1167,499" fill="#E2C891"/>
-
-    <!-- ==================== CENTER SANCTUARY PAVILION (NO RED STRIPE!) ==================== -->
-    <path d="M 640,18 L 434,262 C 418,282 384,296 366,316 L 388,574 L 892,574 L 914,316 C 896,296 862,282 846,262 Z" fill="#090B11" fill-opacity="0.62"/>
-    <path d="M 640,24 L 444,264 C 428,284 396,298 378,318 L 398,568 L 882,568 L 902,318 C 884,298 852,284 836,264 Z"
-          fill="url(#spireVelvet)" stroke="#C3A367" stroke-width="2.0"/>
-
-    <g clip-path="url(#spireClip)">
-      <!-- Gentle upper parchment skylight wash -->
-      <rect x="378" y="24" width="524" height="544" fill="url(#spireSkylight)"/>
-
-      <!-- Subtle concentric gothic inner arch ribs (replaces loud red stripe with refined architecture!) -->
-      <path d="M 640,44 L 456,270 C 442,288 410,302 394,320 L 412,556 L 868,556 L 886,320 C 870,302 838,288 824,270 Z"
-            fill="none" stroke="#E2C891" stroke-opacity="0.48" stroke-width="1.05"/>
-      <path d="M 640,68 L 470,278 C 456,296 426,308 412,324 L 428,546 L 852,546 L 868,324 C 854,308 824,296 810,278 Z"
-            fill="none" stroke="#4B5F7D" stroke-opacity="0.34" stroke-width="0.9"/>
-
-      <!-- Delicate celestial halo arc behind emblem -->
-      <circle cx="640" cy="126" r="68" fill="none" stroke="#E2C891" stroke-opacity="0.16" stroke-width="0.9" stroke-dasharray="2 5"/>
-      <circle cx="640" cy="126" r="96" fill="none" stroke="#4B5F7D" stroke-opacity="0.18" stroke-width="0.8"/>
-
-      <!-- Etched champagne-gold botanical sprigs flanking inner pilasters -->
-      {_spire_botanical_scroll(-1)}
-      {_spire_botanical_scroll(1)}
-
-      <!-- Subtle footer architectural filigree -->
-      <line x1="474" y1="520" x2="612" y2="520" stroke="#C3A367" stroke-opacity="0.34" stroke-width="0.85"/>
-      <line x1="668" y1="520" x2="806" y2="520" stroke="#C3A367" stroke-opacity="0.34" stroke-width="0.85"/>
-      <polygon points="640,510 649,520 640,530 631,520" fill="#141824" stroke="#E2C891" stroke-width="1.2"/>
-      <polygon points="640,515 645,520 640,525 635,520" fill="#C3A367"/>
-      {_star4(514, 210, 6.5, "#E2C891", 0.56)}
-      {_star4(766, 210, 6.5, "#E2C891", 0.56)}
-
-      <!-- Delicate calligraphic side flourishes framing CYBER -->
-      <path d="M 484,244 C 468,240 464,224 478,218" fill="none" stroke="#C3A367" stroke-width="1.0" stroke-opacity="0.62" stroke-linecap="round"/>
-      <path d="M 796,244 C 812,240 816,224 802,218" fill="none" stroke="#C3A367" stroke-width="1.0" stroke-opacity="0.62" stroke-linecap="round"/>
-      <circle cx="478" cy="218" r="1.7" fill="#E2C891" fill-opacity="0.82"/>
-      <circle cx="802" cy="218" r="1.7" fill="#E2C891" fill-opacity="0.82"/>
-    </g>
-
-    <!-- Handheld-lyre emblem inside upper spire -->
-    {_handheld_emblem(640, 124)}
-
-    <!-- ==================== 3 STEPPED MUTED AGED-BURGUNDY PEDESTAL STAIRS ==================== -->
-    <g>
-      <rect x="398" y="568" width="484" height="24" fill="#5D2229"/>
-      <rect x="398" y="568" width="484" height="2.4" fill="#E2C891" fill-opacity="0.46"/>
-      <rect x="378" y="592" width="524" height="24" fill="#491A20"/>
-      <rect x="378" y="592" width="524" height="2.0" fill="#C3A367" fill-opacity="0.30"/>
-      <rect x="356" y="616" width="568" height="24" fill="#371318"/>
-      <rect x="356" y="616" width="568" height="1.8" fill="#C3A367" fill-opacity="0.22"/>
-      <line x1="398" y1="568" x2="378" y2="592" stroke="#240C10" stroke-width="1.1"/>
-      <line x1="882" y1="568" x2="902" y2="592" stroke="#240C10" stroke-width="1.1"/>
-      <line x1="378" y1="592" x2="356" y2="616" stroke="#1B080B" stroke-width="1.1"/>
-      <line x1="902" y1="592" x2="924" y2="616" stroke="#1B080B" stroke-width="1.1"/>
-      <g transform="translate(640,604)">
-        <polygon points="0,-12 7,0 0,12 -7,0" fill="#1F0B0E" stroke="#C3A367" stroke-opacity="0.65" stroke-width="1.1"/>
-        <circle cx="0" cy="0" r="2.2" fill="#E2C891"/>
+          <!-- Outer handheld geometric frame -->
+          <rect x="-94" y="-56" width="188" height="116" rx="12" fill="#F5EEE2" stroke="#1E2534" stroke-width="1.4"/>
+          <rect x="-86" y="-48" width="172" height="100" rx="7" fill="none" stroke="#BE9E62" stroke-width="1.1"/>
+          <!-- Inner slate screen -->
+          <rect x="-56" y="-38" width="112" height="80" rx="3" fill="url(#handheldScreen)"/>
+          <rect x="-51" y="-33" width="102" height="70" rx="2" fill="none" stroke="#DFC48D" stroke-opacity="0.46" stroke-width="0.75"/>
+          <!-- Fine golden-ratio calibration crosshairs inside screen -->
+          <line x1="-51" y1="2" x2="51" y2="2" stroke="#DFC48D" stroke-opacity="0.24" stroke-width="0.6"/>
+          <line x1="0" y1="-33" x2="0" y2="37" stroke="#DFC48D" stroke-opacity="0.24" stroke-width="0.6"/>
+          <circle cx="0" cy="2" r="20" fill="none" stroke="#DFC48D" stroke-opacity="0.48" stroke-width="0.85"/>
+          {_star4(0, 2, 13, "#F6EFE3", 0.92)}
+          <circle cx="0" cy="2" r="2.6" fill="#7E3136"/>
+          <!-- Left minimalist D-pad -->
+          <path d="M -79,2 H -63 M -71,-6 V 10" stroke="#2D384D" stroke-width="4.2" stroke-linecap="square"/>
+          <path d="M -79,2 H -63 M -71,-6 V 10" stroke="#BE9E62" stroke-width="1.0" stroke-linecap="square"/>
+          <!-- Right minimalist tactile diamonds -->
+          <polygon points="71,-10 76,-5 71,0 66,-5" fill="#7E3136"/>
+          <polygon points="71,6 76,11 71,16 66,11" fill="#3A4E6C"/>
+          <circle cx="64" cy="3" r="2.2" fill="#BE9E62"/>
+          <circle cx="78" cy="3" r="2.2" fill="#BE9E62"/>
+        </g>
       </g>
+
+      <!-- Double brass molding framing Roman arch -->
+      <path d="M {arch_cx - arch_rx},{frieze_y} V {arch_top_y} A {arch_rx},{arch_rx} 0 0 1 {arch_cx + arch_rx},{arch_top_y} V {frieze_y}"
+            fill="none" stroke="#DFC48D" stroke-width="1.5" stroke-opacity="0.82"/>
+      <path d="M {arch_cx - arch_rx - 8},{frieze_y} V {arch_top_y} A {arch_rx + 8},{arch_rx + 8} 0 0 1 {arch_cx + arch_rx + 8},{arch_top_y} V {frieze_y}"
+            fill="none" stroke="#F6EFE3" stroke-width="0.6" stroke-opacity="0.26"/>
+
+      <!-- Delicate side vertical hairline ticks inside plate -->
+      <line x1="{px + 22}" y1="{py + 44}" x2="{px + 22}" y2="{frieze_y - 24}" stroke="#DFC48D" stroke-opacity="0.20" stroke-width="0.7"/>
+      <line x1="{px + pw - 22}" y1="{py + 44}" x2="{px + pw - 22}" y2="{frieze_y - 24}" stroke="#DFC48D" stroke-opacity="0.20" stroke-width="0.7"/>
+
+      <!-- Bottom inlaid stone mosaic frieze inside plate -->
+      <line x1="{px}" y1="{frieze_y}" x2="{px + pw}" y2="{frieze_y}" stroke="#DFC48D" stroke-width="1.4"/>
+      {mosaic}
     </g>
 
-    <!-- Subtle outer museum frame -->
-    <rect x="12" y="12" width="1256" height="616" fill="none" stroke="#C3A367" stroke-opacity="0.26" stroke-width="1"/>
+    <!-- Double thin antique-gold plate border -->
+    <rect x="{px}" y="{py}" width="{pw}" height="{ph}" fill="none" stroke="#DFC48D" stroke-opacity="0.76" stroke-width="1.2"/>
+    <rect x="{px + 6}" y="{py + 6}" width="{pw - 12}" height="{ph - 12}" fill="none" stroke="#F6EFE3" stroke-opacity="0.22" stroke-width="0.6"/>
   </svg>
 
-  <!-- Art-directed Serif Typography Lockup -->
-  <div class="spire-title-wrap">
-    <div class="title-line1">CYBER</div>
-    <div class="title-ornament-bridge">
-      <span class="bridge-line"></span>
-      <span class="bridge-diamond"></span>
-      <span class="bridge-line r"></span>
-    </div>
-    <div class="title-line2">
-      <span class="cap-h">H</span><span class="rest-it">andheld</span>
-    </div>
-    <div class="swash-row">
-      <svg class="swash-svg" viewBox="0 0 390 34" fill="none" xmlns="http://www.w3.org/2000/svg">
-        <path d="M 16,17 C 68,27 136,11 206,18" stroke="#E2C891" stroke-width="1.25" stroke-linecap="round" stroke-opacity="0.86"/>
-        <path d="M 38,23 C 88,29 138,19 182,21" stroke="#C3A367" stroke-width="0.65" stroke-linecap="round" stroke-opacity="0.42"/>
-        <circle cx="16" cy="17" r="1.9" fill="#E2C891"/>
-        <circle cx="206" cy="18" r="1.5" fill="#F5EEE2" fill-opacity="0.85"/>
-        <path d="M 366,17 C 372,15 376,13 380,10" stroke="#E2C891" stroke-width="0.95" stroke-linecap="round" stroke-opacity="0.62"/>
-        <circle cx="380" cy="10" r="1.6" fill="#F5EEE2"/>
+  <!-- Right plate museum caption -->
+  <div class="plate-header">
+    <span class="pl">FIG. 01 — EMULATOR SANCTUARY</span>
+    <span class="pr">2026</span>
+  </div>
+
+  <!-- Left open-canvas editorial serif lockup -->
+  <div class="editorial-left">
+    <div class="eyebrow"><span class="eyebrow-rule"></span>Winter Edition · No. 01</div>
+    <div class="title-en">
+      <span class="line-a">Cyber</span>
+      <span class="line-b">Handheld</span>
+      <svg class="title-star" viewBox="-12 -14 34 28" fill="none">
+        <path d="M 0,-10 Q 1.4,-1.4 10,0 Q 1.4,1.4 0,10 Q -1.4,1.4 -10,0 Q -1.4,-1.4 0,-10 Z" fill="#DFC48D"/>
+        <circle cx="15" cy="-7" r="1.6" fill="#F6EFE3" fill-opacity="0.82"/>
       </svg>
-      <div class="companion-note">Companion</div>
+    </div>
+    <div class="companion-bar">
+      <span class="companion-rule"></span>
+      <span class="companion-word">Companion</span>
     </div>
     <div class="title-zh-row">
-      <span class="zh-rule"></span>
-      <span class="title-zh-balance"></span>
       <span class="title-zh">赛博掌机</span>
       <span class="wax-seal">冬</span>
-      <span class="zh-rule"></span>
+      <span class="zh-dash"></span>
     </div>
-    <div class="title-sub">OPEN-SOURCE EMULATOR COMPANION</div>
+    <div class="tagline">
+      在电脑里给自家小机攒一台专属安卓掌机——<br/>
+      适合<em>家里没有多余备用机</em>的赛博家庭（不是）。
+    </div>
   </div>
 
-  <!-- Editorial corner metadata -->
-  <div class="meta-tl">EDITION 01 &nbsp;·&nbsp; WINTER PREVIEW</div>
-  <div class="meta-tr">
-    <div class="yr"><span class="yr-diamond"></span>2026</div>
-    <div class="zh">赛博掌机</div>
-    <div class="tag">开源桌面掌机计划</div>
+  <!-- Bottom colophon -->
+  <div class="colophon">
+    <span class="c-l">Open-Source Android Emulator Companion</span>
+    <span class="c-r">MIT &nbsp;·&nbsp; Python 3.10+ &nbsp;·&nbsp; DirectML GPU &nbsp;·&nbsp; 2026</span>
   </div>
-  <div class="meta-bl">
-    <div class="line1">适合家里没有多余备用机的赛博家庭（不是）</div>
-    <div class="line2">MIT &nbsp;·&nbsp; PYTHON 3.10+ &nbsp;·&nbsp; DIRECTML GPU</div>
-  </div>
-  <div class="meta-br">© CYBER-HANDHELD</div>
 
-  <!-- Tactile vintage lithograph patina & archival paper grain -->
+  <!-- Tactile antique lithograph print patina & paper fibers -->
   <canvas id="patina" class="layer patina" width="1280" height="640"></canvas>
+  <canvas id="fibers" class="layer fibers" width="1280" height="640"></canvas>
   <canvas id="grain" class="layer grain" width="1280" height="640"></canvas>
   <div class="layer vignette"></div>
 </div>
 
 <script>
 (() => {{
-  let seed = 20261226;
+  let seed = 20261227;
   const rand = () => {{ seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; }};
   const hash2 = (x, y) => {{
     let h = (x * 374761393 + y * 668265263) ^ 0x5bd1e995;
@@ -794,6 +515,7 @@ def _render_html(font_css: str) -> str:
     return sum / norm;
   }};
 
+  // Layer 1: Soft mottled lithograph fresco wash
   const pw = 320, ph = 160;
   const off = document.createElement('canvas');
   off.width = pw; off.height = ph;
@@ -802,13 +524,12 @@ def _render_html(font_css: str) -> str:
   for (let y = 0; y < ph; y++) {{
     for (let x = 0; x < pw; x++) {{
       const u = x / pw, v = y / ph;
-      const n = fbm(u * 8.5 + 2.1, v * 4.8 + 1.4, 4);
-      const streak = fbm(u * 18.0, v * 1.4, 2);
-      const val = Math.floor(92 + n * 72 + (streak - 0.5) * 26);
+      const n = fbm(u * 8.0 + 1.8, v * 4.5 + 0.9, 4);
+      const val = Math.floor(96 + n * 70);
       const i = (y * pw + x) * 4;
-      id.data[i] = Math.min(255, val + 10);
-      id.data[i + 1] = Math.min(255, val + 6);
-      id.data[i + 2] = Math.min(255, val + 1);
+      id.data[i] = Math.min(255, val + 9);
+      id.data[i + 1] = Math.min(255, val + 5);
+      id.data[i + 2] = Math.max(0, val - 2);
       id.data[i + 3] = 255;
     }}
   }}
@@ -816,27 +537,48 @@ def _render_html(font_css: str) -> str:
   const pctx = document.getElementById('patina').getContext('2d');
   pctx.drawImage(off, 0, 0, 1280, 640);
 
-  for (let i = 0; i < 820; i++) {{
+  // Subtle dusty fresco speckle
+  for (let i = 0; i < 650; i++) {{
     const x = rand() * 1280, y = rand() * 640;
-    const isLight = rand() < 0.56;
-    const r = rand() < 0.86 ? 0.5 + rand() * 0.85 : 1.2 + rand() * 1.3;
+    const isLight = rand() < 0.58;
+    const r = rand() < 0.88 ? 0.5 + rand() * 0.8 : 1.1 + rand() * 1.2;
     pctx.fillStyle = isLight
-      ? `rgba(245, 238, 226, ${{0.07 + rand() * 0.14}})`
-      : `rgba(14, 17, 26, ${{0.14 + rand() * 0.22}})`;
+      ? `rgba(246, 239, 227, ${{0.06 + rand() * 0.12}})`
+      : `rgba(12, 16, 26, ${{0.12 + rand() * 0.20}})`;
     pctx.beginPath();
     pctx.arc(x, y, r, 0, Math.PI * 2);
     pctx.fill();
   }}
 
+  // Layer 2: Delicate cotton-paper fibers
+  const fctx = document.getElementById('fibers').getContext('2d');
+  for (let i = 0; i < 420; i++) {{
+    const x = rand() * 1280, y = rand() * 640;
+    const len = 10 + rand() * 34;
+    const ang = rand() * Math.PI;
+    const cpx = x + Math.cos(ang + 0.32) * len * 0.5;
+    const cpy = y + Math.sin(ang + 0.32) * len * 0.5;
+    const ex = x + Math.cos(ang) * len, ey = y + Math.sin(ang) * len;
+    fctx.strokeStyle = rand() < 0.72
+      ? `rgba(246, 239, 227, ${{0.025 + rand() * 0.04}})`
+      : `rgba(223, 196, 141, ${{0.03 + rand() * 0.045}})`;
+    fctx.lineWidth = 0.45 + rand() * 0.45;
+    fctx.beginPath();
+    fctx.moveTo(x, y);
+    fctx.quadraticCurveTo(cpx, cpy, ex, ey);
+    fctx.stroke();
+  }}
+
+  // Layer 3: Crisp fine archival paper grain
   const gctx = document.getElementById('grain').getContext('2d');
   const sd = gctx.createImageData(1280, 640);
   const arr = sd.data;
   for (let i = 0; i < arr.length; i += 4) {{
-    const g = 128 + Math.floor((rand() - 0.5) * 76);
+    const g = 128 + Math.floor((rand() - 0.5) * 72);
     arr[i] = Math.min(255, g + 2);
     arr[i + 1] = Math.min(255, g + 1);
     arr[i + 2] = Math.max(0, g - 1);
-    arr[i + 3] = 40;
+    arr[i + 3] = 36;
   }}
   gctx.putImageData(sd, 0, 0);
 }})();
@@ -879,7 +621,7 @@ def render(out_path: pathlib.Path) -> None:
             page.wait_for_timeout(160)
             page.screenshot(path=str(out_path), full_page=False)
             browser.close()
-        print(f"Rendered [editorial-serif] -> {out_path} ({out_path.stat().st_size} bytes)")
+        print(f"Rendered [editorial-spread] -> {out_path} ({out_path.stat().st_size} bytes)")
         print("Loaded fonts:", sorted(set(loaded)))
     finally:
         tmp_path.unlink(missing_ok=True)
