@@ -14,7 +14,7 @@ from core.guides import GuideManager
 from core.memory import GameMemory
 from core.perception import LocalVision
 from games.arknights.adapter import ArknightsAdapter
-from games.arknights.planner import auto_plan_stage
+from games.arknights.planner import auto_plan_stage, build_stage_tactical_briefing
 from games.generic_adapter import GenericGameAdapter
 
 
@@ -102,6 +102,10 @@ def cmd_guide(args: argparse.Namespace) -> None:
         res = gm.fetch_operator(args.game, args.operator)
     else:
         res = gm.fetch_stage_guide(args.game, args.query, use_cache=not args.refresh)
+        if args.game.lower() == "arknights" and not args.raw:
+            notes_raw = (GameMemory("arknights").load().get("reviews") or {}).get(args.query.strip().upper()) or []
+            note_texts = [str(n.get("note") or "") for n in notes_raw[-5:] if n.get("note")]
+            res = build_stage_tactical_briefing(args.query, guide=res, memory_notes=note_texts)
     print(json.dumps(res, ensure_ascii=False, indent=2))
 
 
@@ -182,6 +186,7 @@ def main() -> None:
     pg.add_argument("--query", default="0-4")
     pg.add_argument("--operator", default="")
     pg.add_argument("--refresh", action="store_true")
+    pg.add_argument("--raw", action="store_true", help="Print raw wiki parse without tactical briefing")
     pg.set_defaults(func=cmd_guide)
 
     ppl = sub.add_parser("plan", help="Auto-generate a tile-validated pre-battle tactical plan")

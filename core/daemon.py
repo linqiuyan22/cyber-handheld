@@ -4,6 +4,8 @@ from __future__ import annotations
 import base64
 import json
 import pathlib
+import re
+import subprocess
 import threading
 import time
 import urllib.parse
@@ -29,6 +31,24 @@ from games.arknights.compiler import (
 )
 from games.arknights.planner import auto_plan_stage, build_stage_tactical_briefing
 from games.arknights.tile_overlay import draw_arknights_tiles_overlay
+
+APP_ALIASES: Dict[str, str] = {
+    "bilibili": "tv.danmaku.bili",
+    "bili": "tv.danmaku.bili",
+    "arknights": "com.hypergryph.arknights",
+    "settings": "com.android.settings",
+    "chrome": "com.android.chrome",
+}
+KEYEVENT_MAP: Dict[str, str] = {
+    "back": "4",
+    "home": "3",
+    "enter": "66",
+    "vol_up": "24",
+    "vol_down": "25",
+    "esc": "111",
+    "escape": "111",
+}
+_SAFE_PKG_RE = re.compile(r"^[A-Za-z0-9_.]+$")
 
 
 def _draw_coord_grid_bgr(img, orig_w: int, orig_h: int):
@@ -294,6 +314,36 @@ def serve_daemon(host: str = "127.0.0.1", port: int = 18765, prefer_backend: str
                     )
                     ms = (time.perf_counter() - t0) * 1000
                 self._send_json(200, {"ok": True, "swipe_ms": round(ms, 2)})
+                return
+            if parsed.path == "/open_app":
+                raw_pkg = str(body.get("package") or "").strip()
+                pkg = APP_ALIASES.get(raw_pkg.lower(), raw_pkg)
+                if not pkg or not _SAFE_PKG_RE.match(pkg):
+                    self._send_json(400, {"ok": False, "error": f"invalid package or alias: {raw_pkg}"})
+                    return
+                with lock:
+                    r = subprocess.run(
+                        [device.adb_path, "-s", device.serial, "shell", "monkey", "-p", pkg, "-c", "android.intent.category.LAUNCHER", "1"],
+                        capture_output=True,
+                        text=True,
+                        timeout=12,
+                    )
+                self._send_json(200, {"ok": r.returncode == 0, "package": pkg})
+                return
+            if parsed.path == "/keyevent":
+                raw_key = str(body.get("key") or "").strip().lower()
+                code = KEYEVENT_MAP.get(raw_key, raw_key)
+                if not code.isdigit():
+                    self._send_json(400, {"ok": False, "error": f"unsupported key: {raw_key}"})
+                    return
+                with lock:
+                    r = subprocess.run(
+                        [device.adb_path, "-s", device.serial, "shell", "input", "keyevent", code],
+                        capture_output=True,
+                        text=True,
+                        timeout=10,
+                    )
+                self._send_json(200, {"ok": r.returncode == 0, "key": raw_key, "code": code})
                 return
             if parsed.path == "/batch":
                 steps = body.get("steps") or []
