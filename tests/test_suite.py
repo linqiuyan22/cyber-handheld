@@ -17,7 +17,12 @@ from core.loop import UniversalGameLoop
 from core.memory import GameMemory
 from core.perception import LocalVision
 from core.safety import SafetyGuard
-from games.arknights.compiler import compile_playbook_to_copilot, sanitize_copilot_opers
+from games.arknights.compiler import (
+    compile_playbook_to_copilot,
+    fetch_or_load_level_json,
+    sanitize_copilot_opers,
+    validate_copilot_tiles,
+)
 from games.arknights.planner import auto_plan_stage
 
 
@@ -158,6 +163,31 @@ class TestCyberHandheld(unittest.TestCase):
         img[70:78, 300:650] = 240
         ok_b, _ = LocalVision.has_dark_story_banner(img)
         self.assertTrue(ok_b)
+
+    def test_08_custom_playbook_validation_and_review_memory(self):
+        lvl = fetch_or_load_level_json("0-7")
+        good_pb = {
+            "speed": 2,
+            "summary": "custom 0-7 test",
+            "rules": [
+                {"id": "b1", "action": {"type": "deploy", "operator": "夜刀", "tile": [3, 3], "direction": "right"}},
+                {"id": "c1", "action": {"type": "deploy", "operator": "阿米娅", "tile": [5, 2], "direction": "left"}},
+            ],
+        }
+        cp = compile_playbook_to_copilot(good_pb, "0-7", level_json=lvl)
+        tiles = validate_copilot_tiles(cp, lvl)
+        self.assertEqual(len(tiles), 2)
+        bad_pb = {
+            "rules": [
+                {"id": "bad", "action": {"type": "deploy", "operator": "夜刀", "tile": [5, 2], "direction": "left"}},
+            ]
+        }
+        with self.assertRaises(ValueError):
+            compile_playbook_to_copilot(bad_pb, "0-7", level_json=lvl)
+        with tempfile.TemporaryDirectory() as td:
+            mem = GameMemory("arknights", root=pathlib.Path(td))
+            mem.append_review_note("0-7", "阿米娅早点下很舒服")
+            self.assertEqual(mem.load()["reviews"]["0-7"][0]["note"], "阿米娅早点下很舒服")
 
 
 if __name__ == "__main__":

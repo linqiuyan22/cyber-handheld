@@ -157,22 +157,39 @@ class ArknightsAdapter(GameAdapter):
         roi = (int(w * 0.78), int(h * 0.50), int(w * 0.94), int(h * 0.84))
         return self.vision.find_text(img_bgr, ["开始", "行动", "START", "OPERATION"], roi=roi, min_score=0.50) is not None
 
-    def _build_copilot_from_memory(self, stage_id: str, guide: Optional[Dict[str, Any]] = None) -> tuple[Dict[str, Any], Optional[Dict[str, Any]]]:
+    def _build_copilot(
+        self,
+        stage_id: str,
+        guide: Optional[Dict[str, Any]] = None,
+        custom_playbook: Optional[Dict[str, Any]] = None,
+        custom_copilot: Optional[Dict[str, Any]] = None,
+    ) -> tuple[Dict[str, Any], Optional[Dict[str, Any]], str]:
+        if custom_copilot is not None:
+            return sanitize_copilot_opers(custom_copilot), None, "custom_copilot"
+        if custom_playbook is not None:
+            return (
+                compile_playbook_to_copilot(
+                    custom_playbook, stage_name=stage_id, level_json=fetch_or_load_level_json(stage_id)
+                ),
+                None,
+                "custom_playbook",
+            )
         saved = self.memory.get_stage_playbook(stage_id)
         if saved:
             if saved.get("copilot"):
-                return sanitize_copilot_opers(saved["copilot"]), None
+                return sanitize_copilot_opers(saved["copilot"]), None, "memory"
             if saved.get("playbook"):
                 return (
                     compile_playbook_to_copilot(
                         saved["playbook"], stage_name=stage_id, level_json=fetch_or_load_level_json(stage_id)
                     ),
                     None,
+                    "memory",
                 )
-        # No pre-written plan in memory -> auto-plan from ArknightsGameData + PRTS.plus!
+        # No custom or saved plan -> auto-plan from ArknightsGameData + PRTS.plus!
         planned = auto_plan_stage(stage_id, guide=guide)
         print(f"[AUTO-PLAN] {planned['briefing']['summary']}", flush=True)
-        return planned["copilot"], planned["briefing"]
+        return planned["copilot"], planned["briefing"], "auto_planner"
 
     def _run_maa_copilot(self, copilot_path: pathlib.Path, out_dir: pathlib.Path, timeout_sec: float = 200.0) -> Dict[str, Any]:
         maa_dir_str = self.device.cfg.maa_dir
@@ -284,16 +301,26 @@ class ArknightsAdapter(GameAdapter):
             "completed": any(e["msg"] == "TaskChainCompleted" for e in events),
         }
 
-    def run_stage(self, stage_id: str, out_dir: pathlib.Path, practice: bool = True, **kwargs: Any) -> Dict[str, Any]:
+    def run_stage(
+        self,
+        stage_id: str,
+        out_dir: pathlib.Path,
+        practice: bool = True,
+        custom_playbook: Optional[Dict[str, Any]] = None,
+        custom_copilot: Optional[Dict[str, Any]] = None,
+        **kwargs: Any,
+    ) -> Dict[str, Any]:
         out_dir.mkdir(parents=True, exist_ok=True)
         stage_id = stage_id.strip().upper()
         guide = self.fetch_guide(stage_id)
         t_plan = time.perf_counter()
-        copilot, auto_briefing = self._build_copilot_from_memory(stage_id, guide=guide)
+        copilot, auto_briefing, plan_source = self._build_copilot(
+            stage_id, guide=guide, custom_playbook=custom_playbook, custom_copilot=custom_copilot
+        )
         plan_ms = round((time.perf_counter() - t_plan) * 1000, 1)
         saved = self.memory.get_stage_playbook(stage_id) or {}
         lvl_json = fetch_or_load_level_json(stage_id)
-        if lvl_json is not None and not saved.get("skip_tile_validate"):
+        if lvl_json is not None and not (plan_source == "memory" and saved.get("skip_tile_validate")):
             validate_copilot_tiles(copilot, lvl_json)
 
         copilot_path = out_dir / f"copilot_{stage_id.replace('-', '').lower()}.json"
@@ -425,6 +452,7 @@ class ArknightsAdapter(GameAdapter):
             "practice": practice,
             "device_backend": self.device.backend,
             "ocr_backend": self.vision.ocr_backend,
+            "plan_source": plan_source,
             "auto_planned": auto_briefing is not None,
             "plan_ms": plan_ms,
             "briefing": auto_briefing,

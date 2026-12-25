@@ -132,7 +132,25 @@ def cmd_run(args: argparse.Namespace) -> None:
         out_dir = pathlib.Path(args.out_dir)
         if args.game.lower() == "arknights":
             adapter = ArknightsAdapter(device, vision, guides, memory)
-            report = adapter.run_stage(args.stage, out_dir=out_dir, practice=practice)
+            custom_playbook = None
+            custom_copilot = None
+            if args.playbook:
+                raw_pb = json.loads(pathlib.Path(args.playbook).read_text(encoding="utf-8"))
+                if isinstance(raw_pb.get("copilot"), dict):
+                    custom_copilot = raw_pb["copilot"]
+                elif isinstance(raw_pb.get("playbook"), dict):
+                    custom_playbook = raw_pb["playbook"]
+                elif "actions" in raw_pb and "opers" in raw_pb:
+                    custom_copilot = raw_pb
+                else:
+                    custom_playbook = raw_pb
+            report = adapter.run_stage(
+                args.stage,
+                out_dir=out_dir,
+                practice=practice,
+                custom_playbook=custom_playbook,
+                custom_copilot=custom_copilot,
+            )
         else:
             adapter = GenericGameAdapter(device, vision, guides, memory)
             report = adapter.run_stage(args.stage, out_dir=out_dir, goal=args.goal, brain=brain, watch_sec=args.watch_sec)
@@ -181,6 +199,7 @@ def main() -> None:
     pr.add_argument("--goal", default="")
     pr.add_argument("--mode", default="practice", choices=("practice", "formal"))
     pr.add_argument("--formal", action="store_true")
+    pr.add_argument("--playbook", default="", help="Optional path to custom playbook or MAA copilot JSON")
     pr.add_argument("--watch-sec", type=float, default=0.0)
     pr.add_argument("--backend", default="auto", choices=("auto", "maafw", "nemu_ipc", "adb"))
     pr.add_argument("--out-dir", default="runs/run_out")

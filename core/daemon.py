@@ -1,7 +1,8 @@
-"""Persistent local daemon (zero cold-start MuMu IPC + warm GPU OCR over localhost HTTP)."""
+"""Persistent local daemon (zero cold-start MuMu IPC + warm GPU OCR + AI self-play HTTP API)."""
 from __future__ import annotations
 
 import json
+import pathlib
 import threading
 import time
 import urllib.parse
@@ -11,7 +12,15 @@ from typing import Any, Dict
 from core.config import load_config
 from core.device import UniversalDevice
 from core.guides import GuideManager
+from core.memory import GameMemory
 from core.perception import LocalVision
+from games.arknights.adapter import ArknightsAdapter
+from games.arknights.compiler import (
+    compile_playbook_to_copilot,
+    fetch_or_load_level_json,
+    sanitize_copilot_opers,
+    validate_copilot_tiles,
+)
 from games.arknights.planner import auto_plan_stage
 
 
@@ -87,6 +96,19 @@ def serve_daemon(host: str = "127.0.0.1", port: int = 18765, prefer_backend: str
                     },
                 )
                 return
+            if parsed.path == "/guide":
+                game = (qs.get("game") or ["arknights"])[0].lower()
+                query = (qs.get("query") or [""])[0].strip()
+                if not query:
+                    self._send_json(400, {"ok": False, "error": "missing query param"})
+                    return
+                res = guides.fetch_stage_guide(game, query)
+                self._send_json(200, {"ok": True, **res})
+                return
+            if parsed.path == "/memory":
+                game = (qs.get("game") or ["arknights"])[0].lower()
+                self._send_json(200, {"ok": True, "memory": GameMemory(game).load()})
+                return
             if parsed.path == "/plan":
                 game = (qs.get("game") or ["arknights"])[0].lower()
                 stage = (qs.get("stage") or ["0-6"])[0].upper()
@@ -126,6 +148,58 @@ def serve_daemon(host: str = "127.0.0.1", port: int = 18765, prefer_backend: str
                     )
                     ms = (time.perf_counter() - t0) * 1000
                 self._send_json(200, {"ok": True, "swipe_ms": round(ms, 2)})
+                return
+            if parsed.path == "/playbook/validate":
+                stage_id = str(body.get("stage_id") or "").strip().upper()
+                if not stage_id:
+                    self._send_json(400, {"ok": False, "error": "missing stage_id"})
+                    return
+                try:
+                    lvl_json = fetch_or_load_level_json(stage_id)
+                    if body.get("copilot"):
+                        cp = sanitize_copilot_opers(body["copilot"])
+                    elif body.get("playbook"):
+                        cp = compile_playbook_to_copilot(body["playbook"], stage_name=stage_id, level_json=lvl_json)
+                    else:
+                        self._send_json(400, {"ok": False, "error": "provide playbook or copilot"})
+                        return
+                    tiles = validate_copilot_tiles(cp, lvl_json)
+                    self._send_json(200, {"ok": True, "valid": True, "validated_tiles": tiles, "copilot": cp})
+                except Exception as exc:
+                    self._send_json(400, {"ok": False, "valid": False, "error": str(exc)})
+                return
+            if parsed.path == "/memory/review":
+                game = str(body.get("game") or "arknights").lower()
+                stage_id = str(body.get("stage_id") or "").strip().upper()
+                note = str(body.get("note") or "").strip()
+                if not stage_id or not note:
+                    self._send_json(400, {"ok": False, "error": "stage_id and note are required"})
+                    return
+                GameMemory(game).append_review_note(stage_id, note)
+                self._send_json(200, {"ok": True, "saved": True})
+                return
+            if parsed.path == "/run":
+                game = str(body.get("game") or "arknights").lower()
+                stage_id = str(body.get("stage") or "").strip().upper()
+                if game != "arknights" or not stage_id:
+                    self._send_json(400, {"ok": False, "error": "Currently /run supports game=arknights with non-empty stage"})
+                    return
+                mode = str(body.get("mode") or "practice").lower()
+                practice = mode != "formal"
+                out_dir = pathlib.Path(str(body.get("out_dir") or f"runs/daemon_{stage_id.replace('-', '').lower()}"))
+                try:
+                    with lock:
+                        adapter = ArknightsAdapter(device, vision, guides, GameMemory(game))
+                        report = adapter.run_stage(
+                            stage_id,
+                            out_dir=out_dir,
+                            practice=practice,
+                            custom_playbook=body.get("playbook"),
+                            custom_copilot=body.get("copilot"),
+                        )
+                    self._send_json(200, {"ok": True, "report": report})
+                except Exception as exc:
+                    self._send_json(500, {"ok": False, "error": str(exc)})
                 return
             self._send_json(404, {"ok": False, "error": "not_found"})
 
