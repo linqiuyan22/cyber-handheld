@@ -247,7 +247,7 @@ def _render_nocturne_html(font_css: str) -> str:
   .title-en {{
     font-family: 'InstSerif', Georgia, serif;
     font-style: italic; font-weight: 400;
-    font-size: 112px; line-height: 0.85;
+    font-size: 106px; line-height: 0.96;
     letter-spacing: -0.01em;
     color: #FAF3E5;
     text-shadow: 0 0 38px rgba(246, 226, 178, 0.26), 0 6px 24px rgba(5, 10, 20, 0.50);
@@ -257,7 +257,7 @@ def _render_nocturne_html(font_css: str) -> str:
     color: #F4E0B5;
   }}
   .swash {{
-    margin-top: -6px; margin-left: -4px;
+    margin-top: 2px; margin-left: -4px;
     width: 472px; height: 34px; display: block;
   }}
   .title-zh-row {{
@@ -333,16 +333,16 @@ def _render_nocturne_html(font_css: str) -> str:
     </defs>
 
     <g fill="none">
-      <path id="ribbonPath" d="M -30,575 C 180,552 310,420 465,358 C 635,290 752,480 948,434 C 1106,396 1194,258 1320,174"
-            stroke="url(#ribbonGrad)" stroke-width="56" stroke-linecap="round" opacity="0.36"/>
-      <path d="M -30,575 C 180,552 310,420 465,358 C 635,290 752,480 948,434 C 1106,396 1194,258 1320,174"
-            stroke="#F6EEDB" stroke-opacity="0.26" stroke-width="0.95"/>
-      <path d="M -30,559 C 182,536 312,404 467,342 C 637,274 754,464 950,418 C 1108,380 1196,242 1322,158"
-            stroke="#E7C986" stroke-opacity="0.24" stroke-width="0.85"/>
-      <path d="M -30,591 C 178,568 308,436 463,374 C 633,306 750,496 946,450 C 1104,412 1192,274 1318,190"
-            stroke="#56AFA5" stroke-opacity="0.24" stroke-width="0.85"/>
-      <path d="M 520,76 C 696,12 870,66 1026,210 C 1144,320 1204,452 1320,492"
-            stroke="#F3DFB2" stroke-opacity="0.16" stroke-width="1.0" stroke-dasharray="3 6"/>
+      <path id="ribbonPath" d="M -30,506 C 175,492 310,412 465,356 C 635,292 752,456 948,414 C 1106,380 1194,256 1320,178"
+            stroke="url(#ribbonGrad)" stroke-width="52" stroke-linecap="round" opacity="0.34"/>
+      <path d="M -30,506 C 175,492 310,412 465,356 C 635,292 752,456 948,414 C 1106,380 1194,256 1320,178"
+            stroke="#F6EEDB" stroke-opacity="0.24" stroke-width="0.95"/>
+      <path d="M -30,490 C 177,476 312,396 467,340 C 637,276 754,440 950,398 C 1108,364 1196,240 1322,162"
+            stroke="#E7C986" stroke-opacity="0.22" stroke-width="0.85"/>
+      <path d="M -30,522 C 173,508 308,428 463,372 C 633,308 750,472 946,430 C 1104,396 1192,272 1318,194"
+            stroke="#56AFA5" stroke-opacity="0.22" stroke-width="0.85"/>
+      <path d="M 520,76 C 696,12 870,66 1026,210 C 1144,320 1204,432 1320,462"
+            stroke="#F3DFB2" stroke-opacity="0.14" stroke-width="1.0" stroke-dasharray="3 6"/>
     </g>
 
     {sunburst}
@@ -384,7 +384,8 @@ def _render_nocturne_html(font_css: str) -> str:
   let seed = 20261225;
   const rand = () => {{ seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; }};
   const fx = document.getElementById('fx').getContext('2d');
-  const inTextSafe = (x, y) => (x > 55 && x < 595 && y > 135 && y < 535);
+  const inTextSafe = (x, y) => (x > 55 && x < 595 && y > 130 && y < 545);
+  const inCornerSafe = (x, y) => (y < 78 || y > 560) && (x < 340 || x > 970);
 
   for (let i = 0; i < 250; i++) {{
     const x = rand() * 1280, y = rand() * 640;
@@ -428,11 +429,11 @@ def _render_nocturne_html(font_css: str) -> str:
     'rgba(92, 184, 172, 0.68)',
     'rgba(248, 236, 214, 0.74)'
   ];
-  for (let i = 0; i < 64; i++) {{
+  for (let i = 0; i < 60; i++) {{
     const cluster = rand() < 0.82;
-    const x = cluster ? 610 + rand() * 645 : rand() * 600;
-    const y = cluster ? 45 + rand() * 550 : rand() * 640;
-    if (inTextSafe(x, y)) continue;
+    const x = cluster ? 610 + rand() * 620 : 60 + rand() * 540;
+    const y = cluster ? 60 + rand() * 490 : 85 + rand() * 455;
+    if (inTextSafe(x, y) || inCornerSafe(x, y)) continue;
     const w = 4 + rand() * 9.5, h = 2.2 + rand() * 4.2;
     fx.save();
     fx.translate(x, y);
@@ -491,9 +492,9 @@ def _render_amber_html(font_css: str) -> str:
   }}
   .art, .grain {{ position: absolute; inset: 0; width: 1280px; height: 640px; pointer-events: none; }}
   .grain {{ opacity: 0.54; mix-blend-mode: soft-light; }}
-  .mullion-layer {{ position: absolute; inset: 0; filter: blur(3.5px); opacity: 0.42; pointer-events: none; }}
-  .mullion-v {{ position: absolute; top: 0; bottom: 0; width: 18px; background: rgba(16, 8, 4, 0.85); }}
-  .mullion-h {{ position: absolute; left: 0; right: 0; height: 15px; background: rgba(16, 8, 4, 0.82); }}
+  .mullion-layer {{ position: absolute; inset: 0; filter: blur(5px); opacity: 0.44; pointer-events: none; }}
+  .mullion-v {{ position: absolute; top: -10px; bottom: -10px; width: 18px; background: rgba(16, 8, 4, 0.85); }}
+  .mullion-h {{ position: absolute; left: -10px; right: -10px; height: 15px; background: rgba(16, 8, 4, 0.82); }}
 
   .frame {{ position: absolute; inset: 22px; border: 1px solid rgba(246, 224, 178, 0.34); pointer-events: none; }}
   .frame::before {{ content: ""; position: absolute; inset: 5px; border: 0.6px solid rgba(255, 243, 214, 0.12); }}
@@ -518,11 +519,11 @@ def _render_amber_html(font_css: str) -> str:
   .eyebrow-line {{ width: 34px; height: 1px; background: rgba(246, 214, 146, 0.70); }}
   .title-en {{
     font-family: 'InstSerif', Georgia, serif; font-style: italic; font-weight: 400;
-    font-size: 112px; line-height: 0.85; color: #FFF3D6;
-    text-shadow: 0 0 42px rgba(255, 206, 120, 0.34), 0 6px 26px rgba(20, 10, 4, 0.56);
+    font-size: 106px; line-height: 0.96; color: #FFF3D6;
+    text-shadow: 0 0 42px rgba(255, 206, 120, 0.36), 0 6px 26px rgba(20, 10, 4, 0.56);
   }}
   .title-en .indent {{ display: inline-block; padding-left: 52px; color: #F8DC9F; }}
-  .swash {{ margin-top: -6px; margin-left: -4px; width: 472px; height: 34px; display: block; }}
+  .swash {{ margin-top: 2px; margin-left: -4px; width: 472px; height: 34px; display: block; }}
   .title-zh-row {{ display: flex; align-items: center; gap: 18px; margin-top: 4px; padding-left: 4px; }}
   .title-zh {{
     font-family: 'DisplaySong', 'Noto Serif SC', serif;
@@ -590,8 +591,8 @@ def _render_amber_html(font_css: str) -> str:
         <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
       </filter>
     </defs>
-    <path d="M -30,575 C 180,552 310,420 465,358 C 635,290 752,480 948,434 C 1106,396 1194,258 1320,174"
-          fill="none" stroke="url(#warmRibbon)" stroke-width="48" stroke-linecap="round" opacity="0.45"/>
+    <path d="M -30,506 C 175,492 310,412 465,356 C 635,292 752,456 948,414 C 1106,380 1194,256 1320,178"
+          fill="none" stroke="url(#warmRibbon)" stroke-width="48" stroke-linecap="round" opacity="0.46"/>
     {sunburst}
     <g filter="url(#softGlow)">{stars}</g>
   </svg>
@@ -628,13 +629,14 @@ def _render_amber_html(font_css: str) -> str:
   let seed = 12252026;
   const rand = () => {{ seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; }};
   const fx = document.getElementById('fx').getContext('2d');
-  const inTextSafe = (x, y) => (x > 55 && x < 595 && y > 135 && y < 535);
-  for (let i = 0; i < 52; i++) {{
+  const inTextSafe = (x, y) => (x > 55 && x < 595 && y > 130 && y < 545);
+  const inCornerSafe = (x, y) => (y < 78 || y > 560) && (x < 340 || x > 970);
+  for (let i = 0; i < 66; i++) {{
     const x = rand() * 1280, y = rand() * 640;
-    const r = 12 + rand() * 38;
+    const r = 14 + rand() * 46;
     const g = fx.createRadialGradient(x, y, 0, x, y, r);
-    const col = rand() < 0.72 ? [255, 214, 128] : (rand() < 0.6 ? [232, 108, 86] : [132, 198, 162]);
-    g.addColorStop(0, `rgba(${{col[0]}},${{col[1]}},${{col[2]}},${{0.10 + rand()*0.18}})`);
+    const col = rand() < 0.72 ? [255, 218, 134] : (rand() < 0.6 ? [232, 112, 86] : [132, 198, 162]);
+    g.addColorStop(0, `rgba(${{col[0]}},${{col[1]}},${{col[2]}},${{0.14 + rand()*0.22}})`);
     g.addColorStop(1, `rgba(${{col[0]}},${{col[1]}},${{col[2]}},0)`);
     fx.fillStyle = g;
     fx.beginPath(); fx.arc(x, y, r, 0, Math.PI * 2); fx.fill();
