@@ -300,16 +300,16 @@ HTML = r"""<!DOCTYPE html>
 
       <div class="status-list">
         <div class="status-item cyan">
-          <span class="st-name">公共 Wiki 攻略 (PRTS / Mooncell / BWIKI)</span>
-          <span class="st-badge cyan">200 OK</span>
+          <span class="st-name">DirectML GPU OCR · 10.3s → 360ms</span>
+          <span class="st-badge cyan">29× FAST</span>
         </div>
         <div class="status-item ok">
-          <span class="st-name">通用 OCR + 安全护栏 (仅拦真钱支付)</span>
-          <span class="st-badge ok">ONLINE</span>
+          <span class="st-name">自动排阵 + 常驻后台 + 公共 Wiki</span>
+          <span class="st-badge ok">6ms PLAN</span>
         </div>
         <div class="status-item gold">
-          <span class="st-name">实机推关 · 0-3 / TR-3 / 0-4 混战</span>
-          <span class="st-badge gold">★★★ CLEAR</span>
+          <span class="st-name">实机推关 · 0-3 ~ 0-6 · 解锁 TR-5</span>
+          <span class="st-badge gold">AUTO CLEAR</span>
         </div>
       </div>
     </div>

@@ -15,6 +15,9 @@ NO_SKILL_OPERATORS = frozenset({"夜刀", "巡林者", "黑角", "杜林", "12F"
 OPERATOR_POSITION = {
     "夜刀": "MELEE",
     "黑角": "MELEE",
+    "红豆": "MELEE",
+    "芬": "MELEE",
+    "翎羽": "MELEE",
     "玫兰莎": "MELEE",
     "银灰": "MELEE",
     "拉普兰德": "MELEE",

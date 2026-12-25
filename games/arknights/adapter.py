@@ -19,6 +19,7 @@ from games.arknights.compiler import (
     sanitize_copilot_opers,
     validate_copilot_tiles,
 )
+from games.arknights.planner import auto_plan_stage
 from games.arknights.redline import sample_flowing_red_path
 from games.base import GameAdapter
 
@@ -31,11 +32,22 @@ def _has_practice_banner(img_bgr: np.ndarray) -> float:
 
 
 def _is_battle_active(img_bgr: np.ndarray, vision: Optional[LocalVision] = None) -> bool:
+    """Fast <1ms pixel/HUD battle detection with ROI OCR fallback only when uncertain."""
     h, w = img_bgr.shape[:2]
+    # 1. Fast Practice banner + pause white glyph (<0.3ms)
     if _has_practice_banner(img_bgr) > 0.25:
-        pbox = img_bgr[int(h * 25 / 900) : int(h * 110 / 900), int(w * 1470 / 1600) : int(w * 1565 / 1600)]
-        if float(((pbox[:, :, 0] > 210) & (pbox[:, :, 1] > 210) & (pbox[:, :, 2] > 210)).mean()) > 0.08:
+        ok, _ = LocalVision.has_bright_corner_badge(img_bgr, (1470 / 1600, 25 / 900, 1565 / 1600, 110 / 900), 210, 0.08)
+        if ok:
             return True
+    # 2. Fast Formal/Tutorial battle HUD check (<0.5ms):
+    #    Center-top orange enemy icon + top-right bright ||/跳过 badge + right-lower bright DP area
+    ecrop = img_bgr[int(h * 0.01) : int(h * 0.08), int(w * 0.36) : int(w * 0.44)].astype(np.int16)
+    eb, eg, er = ecrop[:, :, 0], ecrop[:, :, 1], ecrop[:, :, 2]
+    has_enemy_orange = float(((er > 180) & (er - eb > 90) & (eg > 60) & (eg < 190)).mean()) > 0.06
+    has_tr_white, _ = LocalVision.has_bright_corner_badge(img_bgr, (0.90, 0.02, 0.99, 0.13), 210, 0.06)
+    if has_enemy_orange and has_tr_white:
+        return True
+    # 3. Fallback ROI OCR only when pixel heuristic is inconclusive
     if vision is not None:
         roi = (int(w * 0.22), 0, w, int(h * 0.13))
         for item in vision.ocr_boxes(img_bgr, roi=roi):
@@ -112,6 +124,27 @@ class ArknightsAdapter(GameAdapter):
         tasks_file.write_text(json.dumps(overlay, ensure_ascii=False, indent=2), encoding="utf-8")
         return overlay_dir
 
+    def _read_sanity_text(self, img_bgr: np.ndarray) -> str:
+        h, w = img_bgr.shape[:2]
+        roi = (int(w * 0.78), 0, w, int(h * 0.12))
+        hits = self.vision.ocr_boxes(img_bgr, roi=roi)
+        return " ".join(x["text"] for x in hits)
+
+    def _find_stage_node_with_swipe(self, stage_id: str, initial_img: np.ndarray, out_dir: pathlib.Path) -> Optional[Dict[str, Any]]:
+        """Find a stage node on the Episode map, swiping horizontally up to 2 times if off-screen."""
+        img = initial_img
+        h, w = img.shape[:2]
+        for attempt in range(3):
+            hit = self.vision.find_text(img, [stage_id], roi=(0, int(h * 0.16), w, int(h * 0.78)), min_score=0.60)
+            if hit and not (hit["center"][0] > w * 0.75 and hit["center"][1] < h * 0.20):
+                return hit
+            if attempt < 2:
+                print(f"[NAV] '{stage_id}' not visible yet, swiping map left (try {attempt + 1}/2)...", flush=True)
+                self.device.swipe(int(w * 0.76), int(h * 0.50), int(w * 0.28), int(h * 0.50), 320)
+                time.sleep(1.1)
+                img = self.device.screencap(out_dir / f"01_map_swipe{attempt + 1}.png")
+        return None
+
     def _has_stage_panel_start(self, img_bgr: np.ndarray, practice: bool) -> Optional[Dict[str, Any]]:
         h, w = img_bgr.shape[:2]
         kws = ["演习"] if practice else ["开始行动"]
@@ -124,15 +157,22 @@ class ArknightsAdapter(GameAdapter):
         roi = (int(w * 0.78), int(h * 0.50), int(w * 0.94), int(h * 0.84))
         return self.vision.find_text(img_bgr, ["开始", "行动", "START", "OPERATION"], roi=roi, min_score=0.50) is not None
 
-    def _build_copilot_from_memory(self, stage_id: str) -> Dict[str, Any]:
+    def _build_copilot_from_memory(self, stage_id: str, guide: Optional[Dict[str, Any]] = None) -> tuple[Dict[str, Any], Optional[Dict[str, Any]]]:
         saved = self.memory.get_stage_playbook(stage_id)
-        if not saved:
-            raise RuntimeError(f"No saved playbook in memory for stage {stage_id}")
-        if saved.get("copilot"):
-            return sanitize_copilot_opers(saved["copilot"])
-        if saved.get("playbook"):
-            return compile_playbook_to_copilot(saved["playbook"], stage_name=stage_id, level_json=fetch_or_load_level_json(stage_id))
-        raise RuntimeError(f"Memory entry for {stage_id} has neither copilot nor playbook")
+        if saved:
+            if saved.get("copilot"):
+                return sanitize_copilot_opers(saved["copilot"]), None
+            if saved.get("playbook"):
+                return (
+                    compile_playbook_to_copilot(
+                        saved["playbook"], stage_name=stage_id, level_json=fetch_or_load_level_json(stage_id)
+                    ),
+                    None,
+                )
+        # No pre-written plan in memory -> auto-plan from ArknightsGameData + PRTS.plus!
+        planned = auto_plan_stage(stage_id, guide=guide)
+        print(f"[AUTO-PLAN] {planned['briefing']['summary']}", flush=True)
+        return planned["copilot"], planned["briefing"]
 
     def _run_maa_copilot(self, copilot_path: pathlib.Path, out_dir: pathlib.Path, timeout_sec: float = 200.0) -> Dict[str, Any]:
         maa_dir_str = self.device.cfg.maa_dir
@@ -155,6 +195,7 @@ class ArknightsAdapter(GameAdapter):
         deploys: List[str] = []
         fastest_screencap: Dict[str, Any] = {}
         lock = threading.Lock()
+        t_last_deploy = [0.0]
 
         @Asst.CallBackType
         def cb(msg, details, arg):
@@ -172,6 +213,7 @@ class ArknightsAdapter(GameAdapter):
                     inner = d.get("details") or {}
                     if inner.get("action") == "Deploy":
                         deploys.append(str(inner.get("target") or inner.get("doc") or ""))
+                        t_last_deploy[0] = time.time()
                 elif m_name == "ConnectionInfo" and d.get("what") == "FastestWayToScreencap":
                     fastest_screencap.update(d.get("details") or {})
 
@@ -188,8 +230,9 @@ class ArknightsAdapter(GameAdapter):
         asst = Asst(callback=cb)
         asst.set_instance_option(InstanceOptionType.touch_type, "maatouch")
         asst.set_instance_option(InstanceOptionType.deployment_with_pause, "1")
-        if not asst.connect(self.device.adb_path, self.device.serial, "MuMuEmulator12"):
-            if not asst.connect(self.device.adb_path, self.device.serial, "General"):
+        adb_str = str(self.device.adb_path)
+        if not asst.connect(adb_str, str(self.device.serial), "MuMuEmulator12"):
+            if not asst.connect(adb_str, str(self.device.serial), "General"):
                 raise RuntimeError(f"MAA connect failed for {self.device.serial}")
 
         t0 = time.time()
@@ -197,26 +240,46 @@ class ArknightsAdapter(GameAdapter):
         if not asst.start():
             raise RuntimeError("MAA asst.start() returned False")
 
-        prev_frame: Optional[np.ndarray] = None
-        last_motion_t = t0
+        mid_saved = False
+        last_skip_check_t = t0 - 2.0
         while asst.running() and (time.time() - t0) < timeout_sec:
+            now = time.time()
+            elapsed = now - t0
             frame = self.device.screencap()
-            if prev_frame is not None and self.vision.frame_diff_mad(prev_frame, frame) > 1.5:
-                last_motion_t = time.time()
-            elif (time.time() - last_motion_t) > 3.5 and self._has_top_right_skip(frame) is not None:
-                hf, wf = frame.shape[:2]
-                self.device.tap(int(wf * 0.38), int(hf * 0.18))
-                last_motion_t = time.time()
-            prev_frame = frame
+            # <0.5ms dark-banner fast check first; only run ROI OCR when a speech banner appears!
+            if (now - last_skip_check_t) >= 1.2:
+                last_skip_check_t = now
+                is_banner, _ = LocalVision.has_dark_story_banner(frame)
+                if is_banner and self._has_top_right_skip(frame) is not None:
+                    hf, wf = frame.shape[:2]
+                    print(f"  [STORY] Mid-battle bubble detected at {elapsed:.1f}s; tapping bubble", flush=True)
+                    self.device.tap(int(wf * 0.38), int(hf * 0.18))
+            with lock:
+                n_dep = len(deploys)
+                dt_last = (now - t_last_deploy[0]) if t_last_deploy[0] > 0 else 0.0
+            if not mid_saved and ((n_dep >= 4 and dt_last >= 8.0) or elapsed >= 40.0):
+                self.device.screencap(out_dir / "04_midbattle.png")
+                mid_saved = True
+                print(f"  [SHOT] 04_midbattle.png at {elapsed:.1f}s (deploys={n_dep})", flush=True)
             time.sleep(0.45)
 
         if asst.running():
             asst.stop()
+        if not mid_saved:
+            self.device.screencap(out_dir / "04_midbattle.png")
+
+        asst_log = user_dir / "debug" / "asst.log"
+        skill_warnings = 0
+        if asst_log.exists():
+            txt = asst_log.read_text(encoding="utf-8", errors="ignore")
+            skill_warnings = txt.count("cannot use skill index 1")
+
         return {
             "elapsed_sec": round(time.time() - t0, 2),
             "deploys": deploys,
             "deploy_count": len(deploys),
             "fastest_screencap": fastest_screencap,
+            "skill_index_warnings": skill_warnings,
             "errors": [e for e in events if "Error" in e["msg"]],
             "completed": any(e["msg"] == "TaskChainCompleted" for e in events),
         }
@@ -225,7 +288,9 @@ class ArknightsAdapter(GameAdapter):
         out_dir.mkdir(parents=True, exist_ok=True)
         stage_id = stage_id.strip().upper()
         guide = self.fetch_guide(stage_id)
-        copilot = self._build_copilot_from_memory(stage_id)
+        t_plan = time.perf_counter()
+        copilot, auto_briefing = self._build_copilot_from_memory(stage_id, guide=guide)
+        plan_ms = round((time.perf_counter() - t_plan) * 1000, 1)
         saved = self.memory.get_stage_playbook(stage_id) or {}
         lvl_json = fetch_or_load_level_json(stage_id)
         if lvl_json is not None and not saved.get("skip_tile_validate"):
@@ -244,78 +309,129 @@ class ArknightsAdapter(GameAdapter):
             else:
                 break
 
-        btn_hit = self._has_stage_panel_start(before, practice=practice)
-        if btn_hit is None and not self._has_prep_start_button(before):
-            node = self.vision.find_text(before, [stage_id], roi=(0, int(h * 0.16), w, int(h * 0.78)), min_score=0.60)
-            if not node:
-                raise RuntimeError(f"Could not find stage node '{stage_id}' on map.")
-            self.device.tap(*node["center"])
-            time.sleep(1.3)
-            before = self.device.screencap(out_dir / "01b_stage_panel.png")
-            btn_hit = self._has_stage_panel_start(before, practice=practice)
-
-        if practice:
-            already_blue, _ = SafetyGuard.check_practice_start_safe(before, self.vision)
-            if not already_blue:
-                self.device.tap(*(btn_hit["center"] if btn_hit else (int(w * 1162 / 1600), int(h * 825 / 900))))
-                time.sleep(1.8)
-            prep = self.device.screencap(out_dir / "02_prep.png")
-            is_blue, rgb_info = SafetyGuard.check_practice_start_safe(prep, self.vision)
-            if not is_blue:
-                raise RuntimeError(f"ABORT: Start button is NOT verified blue Practice PLAN ({rgb_info})")
-            self.device.tap(int(w * 1375 / 1600), int(h * 650 / 900))
+        sanity_before = self._read_sanity_text(before)
+        already_in_battle = _is_battle_active(before, vision=self.vision)
+        if already_in_battle:
+            active = True
+            self.device.screencap(out_dir / "03_battle_start.png")
         else:
-            if not self._has_prep_start_button(before):
-                self.device.tap(*(btn_hit["center"] if btn_hit else (int(w * 1440 / 1600), int(h * 825 / 900))))
-                time.sleep(2.0)
-            prep = self.device.screencap(out_dir / "02_prep.png")
-            if self._dismiss_story_skip(prep):
-                time.sleep(1.5)
-                prep = self.device.screencap(out_dir / "02b_after_story.png")
-            if self._has_prep_start_button(prep):
-                self.device.tap(int(w * 1375 / 1600), int(h * 650 / 900))
+            top_panel_txt = " ".join(
+                x["text"] for x in self.vision.ocr_boxes(before, roi=(int(w * 0.62), 0, w, int(h * 0.22)))
+            )
+            panel_matches = (stage_id in top_panel_txt.upper()) or (stage_id.replace("0", "O") in top_panel_txt.upper())
+            btn_hit = self._has_stage_panel_start(before, practice=practice) if panel_matches else None
+            if btn_hit is None and not self._has_prep_start_button(before):
+                node = self._find_stage_node_with_swipe(stage_id, before, out_dir)
+                if not node:
+                    raise RuntimeError(f"Could not find stage node '{stage_id}' on map.")
+                self.device.tap(*node["center"])
+                time.sleep(1.3)
+                before = self.device.screencap(out_dir / "01b_stage_panel.png")
+                sanity_before = self._read_sanity_text(before)
+                btn_hit = self._has_stage_panel_start(before, practice=practice)
 
-        t_enter = time.time()
-        active = False
-        while (time.time() - t_enter) < 40.0:
-            time.sleep(0.6)
-            frame = self.device.screencap()
-            in_b = _is_battle_active(frame, vision=self.vision)
-            sk = self._has_top_right_skip(frame)
-            if in_b and sk is not None:
-                self.device.tap(int(w * 0.38), int(h * 0.18))
-                continue
-            if in_b and sk is None:
-                if self.vision.find_text(frame, ["PAUSE", "暂停中"], roi=(int(w * 0.35), int(h * 0.35), int(w * 0.65), int(h * 0.60)), min_score=0.60):
-                    self.device.tap(int(w * 0.95), int(h * 0.07))
-                    time.sleep(0.6)
-                self.device.screencap(out_dir / "03_battle_start.png")
-                active = True
-                break
-            if sk is not None:
-                self._dismiss_story_skip(frame)
-                continue
-            if self._has_prep_start_button(frame):
+            if practice:
+                already_blue, _ = SafetyGuard.check_practice_start_safe(before, self.vision)
+                if not already_blue:
+                    self.device.tap(*(btn_hit["center"] if btn_hit else (int(w * 1162 / 1600), int(h * 825 / 900))))
+                    time.sleep(1.8)
+                prep = self.device.screencap(out_dir / "02_prep.png")
+                is_blue, rgb_info = SafetyGuard.check_practice_start_safe(prep, self.vision)
+                if not is_blue:
+                    raise RuntimeError(f"ABORT: Start button is NOT verified blue Practice PLAN ({rgb_info})")
                 self.device.tap(int(w * 1375 / 1600), int(h * 650 / 900))
-        if not active:
-            raise RuntimeError("Battle HUD did not appear within 40s.")
+            else:
+                if not self._has_prep_start_button(before):
+                    self.device.tap(*(btn_hit["center"] if btn_hit else (int(w * 1440 / 1600), int(h * 825 / 900))))
+                    time.sleep(2.0)
+                prep = self.device.screencap(out_dir / "02_prep.png")
+                if self._dismiss_story_skip(prep):
+                    time.sleep(1.5)
+                    prep = self.device.screencap(out_dir / "02b_after_story.png")
+                if self._has_prep_start_button(prep):
+                    self.device.tap(int(w * 1375 / 1600), int(h * 650 / 900))
+
+            t_enter = time.time()
+            active = False
+            while (time.time() - t_enter) < 40.0:
+                time.sleep(0.6)
+                frame = self.device.screencap()
+                in_b = _is_battle_active(frame, vision=self.vision)
+                sk = self._has_top_right_skip(frame)
+                if in_b and sk is not None:
+                    self.device.tap(int(w * 0.38), int(h * 0.18))
+                    continue
+                if in_b and sk is None:
+                    if self.vision.find_text(frame, ["PAUSE", "暂停中"], roi=(int(w * 0.35), int(h * 0.35), int(w * 0.65), int(h * 0.60)), min_score=0.60):
+                        self.device.tap(int(w * 0.95), int(h * 0.07))
+                        time.sleep(0.6)
+                    self.device.screencap(out_dir / "03_battle_start.png")
+                    active = True
+                    break
+                if sk is not None:
+                    self._dismiss_story_skip(frame)
+                    continue
+                if self._has_prep_start_button(frame):
+                    self.device.tap(int(w * 1375 / 1600), int(h * 650 / 900))
+            if not active:
+                raise RuntimeError("Battle HUD did not appear within 40s.")
 
         redline = sample_flowing_red_path(self.device, samples=3, interval=0.15)
         maa_res = self._run_maa_copilot(copilot_path, out_dir, timeout_sec=200.0)
         tw = time.time()
-        while (time.time() - tw) < 90.0 and _is_battle_active(self.device.screencap(), vision=self.vision):
+        res_img = self.device.screencap()
+        while (time.time() - tw) < 90.0:
+            if not _is_battle_active(res_img, vision=self.vision):
+                break
+            self._dismiss_story_skip(res_img)
             time.sleep(1.5)
-        time.sleep(2.0)
+            res_img = self.device.screencap()
+        time.sleep(2.2)
         self.device.screencap(out_dir / "05_result.png")
+
+        sanity_after = ""
+        for step in range(8):
+            cur = self.device.screencap()
+            if self._dismiss_story_skip(cur):
+                continue
+            top_r = self._read_sanity_text(cur)
+            has_map_hint = bool(
+                self.vision.find_text(cur, ["EPISODE", "当前进度", "TR-4", "0-5", "0-6"], roi=(0, int(h * 0.2), w, h), min_score=0.65)
+            )
+            has_result_hint = bool(self.vision.find_text(cur, ["行动结束", "MISSION", "首次掉落", "等级提升"], min_score=0.65))
+            if has_map_hint and not has_result_hint and step >= 1:
+                sanity_after = top_r
+                break
+            self.device.tap(int(w * 0.50), int(h * 0.52))
+            time.sleep(2.0)
+        self.device.screencap(out_dir / "06a_after_map.png")
+
         report = {
             "game": self.game_id,
             "stage": stage_id,
             "practice": practice,
             "device_backend": self.device.backend,
+            "ocr_backend": self.vision.ocr_backend,
+            "auto_planned": auto_briefing is not None,
+            "plan_ms": plan_ms,
+            "briefing": auto_briefing,
             "guide_found": bool(guide.get("found")),
             "guide_url": guide.get("url"),
+            "sanity_before_ocr": sanity_before,
+            "sanity_after_ocr": sanity_after,
             "redline_hint": redline,
+            "skill_index_warnings": maa_res.get("skill_index_warnings", 0),
             "maa": maa_res,
         }
+        self.memory.record_run_result(
+            stage_id,
+            {
+                "practice": practice,
+                "completed": maa_res["completed"],
+                "deploys": maa_res["deploy_count"],
+                "fastest_screencap": maa_res["fastest_screencap"],
+                "elapsed_sec": maa_res["elapsed_sec"],
+            },
+        )
         (out_dir / "report.json").write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
         return report

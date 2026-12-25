@@ -18,6 +18,7 @@ from core.memory import GameMemory
 from core.perception import LocalVision
 from core.safety import SafetyGuard
 from games.arknights.compiler import compile_playbook_to_copilot, sanitize_copilot_opers
+from games.arknights.planner import auto_plan_stage
 
 
 class _FakeDevice:
@@ -132,6 +133,31 @@ class TestCyberHandheld(unittest.TestCase):
         finally:
             srv.shutdown()
             srv.server_close()
+
+    def test_06_auto_planner_multilane_06(self):
+        plan = auto_plan_stage("0-6", fetch_community=False)
+        br = plan["briefing"]
+        cp = plan["copilot"]
+        self.assertEqual(br["ground_lanes"], 2)
+        self.assertTrue(br["has_drones"])
+        deploys = [a for a in cp["actions"] if a["type"] == "Deploy"]
+        self.assertLessEqual(len(deploys), br["deploy_limit"])
+        self.assertGreaterEqual(len(deploys), 6)
+        rows = {tuple(d["location"])[1] for d in deploys[:2]}
+        self.assertEqual(len(rows), 2, "First two fast blockers must cover BOTH ground lanes")
+
+    def test_07_fast_pixel_detectors(self):
+        img = np.zeros((720, 1280, 3), dtype=np.uint8)
+        # Bright corner badge in top-right
+        img[20:70, 1180:1260] = 250
+        ok, frac = LocalVision.has_bright_corner_badge(img, (0.90, 0.02, 0.99, 0.13))
+        self.assertTrue(ok)
+        self.assertGreater(frac, 0.1)
+        # Dark story banner with sparse white text pixels
+        img[40:145, 250:900] = 20
+        img[70:78, 300:650] = 240
+        ok_b, _ = LocalVision.has_dark_story_banner(img)
+        self.assertTrue(ok_b)
 
 
 if __name__ == "__main__":

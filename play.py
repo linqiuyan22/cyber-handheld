@@ -8,11 +8,13 @@ import time
 
 from core.brain import HttpChannelBrain, OpenAICompatBrain
 from core.config import load_config
+from core.daemon import serve_daemon
 from core.device import UniversalDevice
 from core.guides import GuideManager
 from core.memory import GameMemory
 from core.perception import LocalVision
 from games.arknights.adapter import ArknightsAdapter
+from games.arknights.planner import auto_plan_stage
 from games.generic_adapter import GenericGameAdapter
 
 
@@ -103,6 +105,19 @@ def cmd_guide(args: argparse.Namespace) -> None:
     print(json.dumps(res, ensure_ascii=False, indent=2))
 
 
+def cmd_plan(args: argparse.Namespace) -> None:
+    gm = GuideManager()
+    t0 = time.perf_counter()
+    guide = gm.fetch_stage_guide(args.game, args.stage)
+    res = auto_plan_stage(args.stage, guide=guide, fetch_community=not args.offline)
+    res["plan_ms"] = round((time.perf_counter() - t0) * 1000, 1)
+    print(json.dumps(res, ensure_ascii=False, indent=2))
+
+
+def cmd_serve(args: argparse.Namespace) -> None:
+    serve_daemon(host=args.host, port=args.port, prefer_backend=args.backend)
+
+
 def cmd_run(args: argparse.Namespace) -> None:
     cfg = load_config()
     device = UniversalDevice(cfg=cfg, prefer_backend=args.backend)
@@ -147,6 +162,18 @@ def main() -> None:
     pg.add_argument("--operator", default="")
     pg.add_argument("--refresh", action="store_true")
     pg.set_defaults(func=cmd_guide)
+
+    ppl = sub.add_parser("plan", help="Auto-generate a tile-validated pre-battle tactical plan")
+    ppl.add_argument("--game", default="arknights", choices=("arknights",))
+    ppl.add_argument("--stage", default="0-6")
+    ppl.add_argument("--offline", action="store_true")
+    ppl.set_defaults(func=cmd_plan)
+
+    ps = sub.add_parser("serve", help="Run persistent local daemon (warm MuMu IPC + GPU OCR)")
+    ps.add_argument("--host", default="127.0.0.1")
+    ps.add_argument("--port", type=int, default=18765)
+    ps.add_argument("--backend", default="auto", choices=("auto", "maafw", "nemu_ipc", "adb"))
+    ps.set_defaults(func=cmd_serve)
 
     pr = sub.add_parser("run", help="Run a game stage or generic emulator goal")
     pr.add_argument("--game", default="generic", choices=("generic", "arknights"))
