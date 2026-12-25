@@ -1,0 +1,89 @@
+{
+  "game": "arknights",
+  "stages": {
+    "0-3": {
+      "notes": "Tight mid-lane 5-operator defense covering both ground lane and hovering drones.",
+      "copilot": {
+        "minimum_required": "v4.0.0",
+        "stage_name": "0-3",
+        "opers": [
+          {"name": "暗索", "skill": 1, "skill_usage": 1},
+          {"name": "安德切尔", "skill": 1, "skill_usage": 1},
+          {"name": "夜刀", "skill": 0, "skill_usage": 0},
+          {"name": "阿米娅", "skill": 1, "skill_usage": 1},
+          {"name": "芙蓉", "skill": 1, "skill_usage": 1}
+        ],
+        "groups": [],
+        "actions": [
+          {"type": "SpeedUp"},
+          {"type": "Deploy", "name": "暗索", "location": [7, 2], "direction": "Left"},
+          {"type": "Deploy", "name": "安德切尔", "location": [7, 3], "direction": "Left"},
+          {"type": "Deploy", "name": "夜刀", "location": [4, 3], "direction": "Left"},
+          {"type": "Deploy", "name": "阿米娅", "location": [6, 3], "direction": "Left"},
+          {"type": "Deploy", "name": "芙蓉", "location": [5, 4], "direction": "Up"},
+          {"type": "SkillDaemon"}
+        ]
+      }
+    },
+    "0-4": {
+      "notes": "10x7 map, deploy limit 8, dual anti-air + ground-to-air Lappland + dual medics.",
+      "copilot": {
+        "minimum_required": "v4.0.0",
+        "stage_name": "0-4",
+        "opers": [
+          {"name": "夜刀", "skill": 0, "skill_usage": 0},
+          {"name": "巡林者", "skill": 0, "skill_usage": 0},
+          {"name": "安德切尔", "skill": 1, "skill_usage": 1},
+          {"name": "黑角", "skill": 0, "skill_usage": 0},
+          {"name": "芙蓉", "skill": 1, "skill_usage": 1},
+          {"name": "阿米娅", "skill": 1, "skill_usage": 1},
+          {"name": "拉普兰德", "skill": 1, "skill_usage": 1},
+          {"name": "末药", "skill": 1, "skill_usage": 1}
+        ],
+        "groups": [],
+        "actions": [
+          {"type": "SpeedUp"},
+          {"type": "Deploy", "name": "夜刀", "location": [7, 4], "direction": "Left"},
+          {"type": "Deploy", "name": "巡林者", "location": [6, 4], "direction": "Left"},
+          {"type": "Deploy", "name": "安德切尔", "location": [7, 1], "direction": "Down"},
+          {"type": "Deploy", "name": "黑角", "location": [8, 4], "direction": "Left"},
+          {"type": "Deploy", "name": "芙蓉", "location": [6, 5], "direction": "Right"},
+          {"type": "Deploy", "name": "阿米娅", "location": [5, 4], "direction": "Right"},
+          {"type": "Deploy", "name": "拉普兰德", "location": [7, 3], "direction": "Left"},
+          {"type": "Deploy", "name": "末药", "location": [8, 2], "direction": "Down"},
+          {"type": "SkillDaemon"}
+        ]
+      }
+    },
+    "0-5": {
+      "notes": "10x7 map, start DP 3, deploy limit 8, fast hound block + dual AA + SilverAsh + dual medics.",
+      "copilot": {
+        "minimum_required": "v4.0.0",
+        "stage_name": "0-5",
+        "opers": [
+          {"name": "夜刀", "skill": 0, "skill_usage": 0},
+          {"name": "巡林者", "skill": 0, "skill_usage": 0},
+          {"name": "安德切尔", "skill": 1, "skill_usage": 1},
+          {"name": "黑角", "skill": 0, "skill_usage": 0},
+          {"name": "芙蓉", "skill": 1, "skill_usage": 1},
+          {"name": "阿米娅", "skill": 1, "skill_usage": 1},
+          {"name": "银灰", "skill": 1, "skill_usage": 1},
+          {"name": "末药", "skill": 1, "skill_usage": 1}
+        ],
+        "groups": [],
+        "actions": [
+          {"type": "SpeedUp"},
+          {"type": "Deploy", "name": "夜刀", "location": [7, 2], "direction": "Left"},
+          {"type": "Deploy", "name": "巡林者", "location": [6, 3], "direction": "Left"},
+          {"type": "Deploy", "name": "安德切尔", "location": [7, 1], "direction": "Down"},
+          {"type": "Deploy", "name": "黑角", "location": [8, 2], "direction": "Left"},
+          {"type": "Deploy", "name": "芙蓉", "location": [8, 1], "direction": "Down"},
+          {"type": "Deploy", "name": "阿米娅", "location": [6, 1], "direction": "Down"},
+          {"type": "Deploy", "name": "银灰", "location": [6, 2], "direction": "Left"},
+          {"type": "Deploy", "name": "末药", "location": [5, 3], "direction": "Right"},
+          {"type": "SkillDaemon"}
+        ]
+      }
+    }
+  }
+}

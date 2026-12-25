@@ -1,0 +1,25 @@
+# cyber-handheld configuration example
+# Copy this file to `config.yaml` (ignored by git) and customize for your machine.
+# Environment variables always override values here.
+
+device:
+  # Leave blank to auto-detect via MaaFramework Toolkit or standard install paths.
+  mumu_root: ""
+  adb_path: ""
+  serial: "127.0.0.1:16384"
+  instance_index: 0
+  prefer_backend: "auto" # auto | maafw | nemu_ipc | adb
+
+arknights:
+  # Optional: path to your local MAA directory (for MaaCore.dll battle executor plugin).
+  maa_dir: ""
+
+brain:
+  # Option A: Any OpenAI-compatible Vision-Language Model (OpenAI, OpenRouter, DeepSeek/Qwen-VL, ZenMux, Ollama, etc.)
+  openai_base_url: "https://api.openai.com/v1"
+  openai_api_key: ""
+  openai_model: "gpt-4o-mini"
+
+  # Option B: Optional custom HTTP companion game channel
+  channel_url: ""
+  channel_token: ""
