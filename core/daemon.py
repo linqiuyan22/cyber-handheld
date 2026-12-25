@@ -17,6 +17,9 @@ from core.device import UniversalDevice
 from core.guides import GuideManager
 from core.memory import GameMemory
 from core.perception import LocalVision
+from core.safety import SafetyGuard
+from core.som import annotate_som
+from core.watcher import run_watch_rules
 from games.arknights.adapter import ArknightsAdapter
 from games.arknights.compiler import (
     compile_playbook_to_copilot,
@@ -24,7 +27,8 @@ from games.arknights.compiler import (
     sanitize_copilot_opers,
     validate_copilot_tiles,
 )
-from games.arknights.planner import auto_plan_stage
+from games.arknights.planner import auto_plan_stage, build_stage_tactical_briefing
+from games.arknights.tile_overlay import draw_arknights_tiles_overlay
 
 
 def _draw_coord_grid_bgr(img, orig_w: int, orig_h: int):
@@ -165,6 +169,73 @@ def serve_daemon(host: str = "127.0.0.1", port: int = 18765, prefer_backend: str
                     },
                 )
                 return
+            if parsed.path == "/screen":
+                mode = (qs.get("mode") or ["som"])[0].strip().lower()
+                stage = (qs.get("stage") or [""])[0].strip().upper()
+                width = max(480, min(int((qs.get("width") or ["800"])[0]), 1280))
+                quality = max(40, min(int((qs.get("quality") or ["72"])[0]), 90))
+                with lock:
+                    t_all = time.perf_counter()
+                    img = device.screencap()
+                    cap_ms = (time.perf_counter() - t_all) * 1000
+                h, w = img.shape[:2]
+                if mode == "arknights_tiles":
+                    if not stage:
+                        self._send_json(400, {"ok": False, "error": "mode=arknights_tiles requires stage param"})
+                        return
+                    out_bgr, info = draw_arknights_tiles_overlay(img, stage, maa_dir=cfg.maa_dir, preview_width=width)
+                    ok_enc, buf = cv2.imencode(".jpg", out_bgr, [int(cv2.IMWRITE_JPEG_QUALITY), quality])
+                    self._send_json(
+                        200,
+                        {
+                            "ok": bool(info.get("ok")) and ok_enc,
+                            "mode": mode,
+                            "stage_id": stage,
+                            "size": [w, h],
+                            "cap_ms": round(cap_ms, 2),
+                            "melee_tiles": info.get("melee_tiles") or [],
+                            "ranged_tiles": info.get("ranged_tiles") or [],
+                            "error": info.get("error", ""),
+                            "preview_b64": base64.b64encode(buf.tobytes()).decode("ascii") if ok_enc else "",
+                        },
+                    )
+                    return
+                if mode == "grid":
+                    nh = max(1, int(round(h * width / float(w)))) if w > width else h
+                    small = cv2.resize(img, (width, nh), interpolation=cv2.INTER_AREA) if w > width else img
+                    small = _draw_coord_grid_bgr(small, w, h)
+                    ok_enc, buf = cv2.imencode(".jpg", small, [int(cv2.IMWRITE_JPEG_QUALITY), quality])
+                    self._send_json(
+                        200,
+                        {
+                            "ok": bool(ok_enc),
+                            "mode": mode,
+                            "size": [w, h],
+                            "cap_ms": round(cap_ms, 2),
+                            "ocr_ms": 0,
+                            "preview_b64": base64.b64encode(buf.tobytes()).decode("ascii") if ok_enc else "",
+                        },
+                    )
+                    return
+                with lock:
+                    t_ocr = time.perf_counter()
+                    out_bgr, elements = annotate_som(img, vision, preview_width=width)
+                    ocr_ms = (time.perf_counter() - t_ocr) * 1000
+                ok_enc, buf = cv2.imencode(".jpg", out_bgr, [int(cv2.IMWRITE_JPEG_QUALITY), quality])
+                self._send_json(
+                    200,
+                    {
+                        "ok": bool(ok_enc),
+                        "mode": "som",
+                        "size": [w, h],
+                        "cap_ms": round(cap_ms, 2),
+                        "ocr_ms": round(ocr_ms, 2),
+                        "count": len(elements),
+                        "elements": elements,
+                        "preview_b64": base64.b64encode(buf.tobytes()).decode("ascii") if ok_enc else "",
+                    },
+                )
+                return
             if parsed.path == "/guide":
                 game = (qs.get("game") or ["arknights"])[0].lower()
                 query = (qs.get("query") or [""])[0].strip()
@@ -172,6 +243,12 @@ def serve_daemon(host: str = "127.0.0.1", port: int = 18765, prefer_backend: str
                     self._send_json(400, {"ok": False, "error": "missing query param"})
                     return
                 res = guides.fetch_stage_guide(game, query)
+                if game == "arknights":
+                    notes_raw = (GameMemory("arknights").load().get("reviews") or {}).get(query.upper()) or []
+                    note_texts = [str(n.get("note") or "") for n in notes_raw[-5:] if n.get("note")]
+                    briefing = build_stage_tactical_briefing(query, guide=res, memory_notes=note_texts)
+                    self._send_json(200, {"ok": True, "game": game, **briefing})
+                    return
                 self._send_json(200, {"ok": True, **res})
                 return
             if parsed.path == "/memory":
@@ -256,9 +333,9 @@ def serve_daemon(host: str = "127.0.0.1", port: int = 18765, prefer_backend: str
                             d = str(st.get("direction") or "left").lower()
                             dist = int(st.get("dir_dist", 200))
                             ddx, ddy = {"left": (-dist, 0), "right": (dist, 0), "up": (0, -dist), "down": (0, dist)}.get(d, (-dist, 0))
-                            device.swipe(cx, cy, tx, ty, int(st.get("drag_ms", 260)))
+                            device.swipe(cx, cy, tx, ty, int(st.get("drag_ms", 280)), start_hold_ms=130, end_hold_ms=90)
                             time.sleep(0.18)
-                            device.swipe(tx, ty, tx + ddx, ty + ddy, int(st.get("dir_ms", 180)))
+                            device.swipe(tx, ty, tx + ddx, ty + ddy, int(st.get("dir_ms", 200)), start_hold_ms=30, end_hold_ms=60)
                             if st.get("unpause_sec"):
                                 time.sleep(0.14)
                                 device.tap(px_pause, py_pause)
@@ -294,6 +371,31 @@ def serve_daemon(host: str = "127.0.0.1", port: int = 18765, prefer_backend: str
                                 "preview_b64": base64.b64encode(buf.tobytes()).decode("ascii"),
                             }
                 self._send_json(200, {"ok": True, "results": results, "elapsed_ms": round((time.perf_counter() - t_all) * 1000, 1), **preview_payload})
+                return
+            if parsed.path == "/watch_and_act":
+                rules = body.get("rules") or []
+                if not isinstance(rules, list):
+                    self._send_json(400, {"ok": False, "error": "rules must be a list"})
+                    return
+                with lock:
+                    res = run_watch_rules(
+                        device,
+                        vision,
+                        rules=rules,
+                        stop_when=body.get("stop_when") if isinstance(body.get("stop_when"), dict) else None,
+                        max_duration_sec=float(body.get("max_duration_sec", 35.0)),
+                        poll_interval_ms=int(body.get("poll_interval_ms", 250)),
+                        safety=SafetyGuard(),
+                    )
+                last_bgr = res.pop("last_frame_bgr", None)
+                if last_bgr is not None:
+                    lh, lw = last_bgr.shape[:2]
+                    sm = cv2.resize(last_bgr, (640, max(1, int(round(lh * 640 / float(lw))))), interpolation=cv2.INTER_AREA) if lw > 640 else last_bgr
+                    ok_enc, buf = cv2.imencode(".jpg", sm, [int(cv2.IMWRITE_JPEG_QUALITY), 60])
+                    if ok_enc:
+                        res["preview_b64"] = base64.b64encode(buf.tobytes()).decode("ascii")
+                        res["preview_size"] = [sm.shape[1], sm.shape[0]]
+                self._send_json(200, res)
                 return
             if parsed.path == "/playbook/validate":
                 stage_id = str(body.get("stage_id") or "").strip().upper()

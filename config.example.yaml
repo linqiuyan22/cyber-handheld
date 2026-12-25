@@ -15,7 +15,7 @@ arknights:
   maa_dir: ""
 
 brain:
-  # Option A: Any OpenAI-compatible Vision-Language Model (OpenAI, OpenRouter, DeepSeek/Qwen-VL, ZenMux, Ollama, etc.)
+  # Option A: Any OpenAI-compatible Vision-Language Model (OpenAI, OpenRouter, DeepSeek/Qwen-VL, Ollama, etc.)
   openai_base_url: "https://api.openai.com/v1"
   openai_api_key: ""
   openai_model: "gpt-4o-mini"
