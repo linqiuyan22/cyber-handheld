@@ -78,7 +78,8 @@ python play.py serve --port 18765
 | 方法与路径 | 用途 | 关键参数 / 返回 |
 |---|---|---|
 | `GET /health` | 看掌机活没活着 | 返回 `backend`（`maafw`/`nemu_ipc`）与 `ocr_backend`（`directml_gpu`） |
-| `GET /inspect` | 看一眼当前屏幕 | 可选 `?roi=x1,y1,x2,y2`；返回 `cap_ms`、`ocr_ms`、文字与坐标列表 |
+| `GET /peek` | 极速小图扫屏（跳过 OCR） | 可选 `?width=640&quality=55`；返回 `preview_b64`、`cap_ms`、`total_ms`（~30–75 ms） |
+| `GET /inspect` | 看一眼当前屏幕（含 OCR） | 可选 `?roi=x1,y1,x2,y2`；返回 `cap_ms`、`ocr_ms`、文字与坐标列表 |
 | `GET /guide?game=arknights&query=<STAGE>` | 查公开 Wiki 攻略 | 支持 `arknights` / `fgo` / `genshin` / `starrail` / `reverse1999` |
 | `GET /plan?game=arknights&stage=<STAGE>` | 看地形简报与初版参考草稿 | 返回 `briefing`、`prts_plus_refs` 和通过校验的参考 `copilot` |
 | `GET /memory?game=arknights` | 翻以前的笔记与战绩 | 返回 `stages`、`reviews`、`runs` |
@@ -86,11 +87,12 @@ python play.py serve --port 18765
 | `POST /run` | 按自己的方案开打 | `{game: "arknights", stage: "<STAGE>", mode: "practice"\|"formal", playbook?, copilot?}` |
 | `POST /memory/review` | 记一条自己的战后复盘 | `{game: "arknights", stage_id: "<STAGE>", note: "..."}` |
 | `POST /tap` / `POST /swipe` | 通用点按与滑动 | `{x, y}` 或 `{x1, y1, x2, y2, duration_ms}` |
+| `POST /batch` | 原子批处理（支持暂停部署） | `{steps: [{action: "tap"\|"swipe"\|"sleep"\|"deploy", ...}]}`；`deploy` 可传 `pause_first: true`（暂停键固定 `(0.955w, 0.065h)`，远离倍速键） |
 
-命令行也一样直接跑（`--playbook` 支持 `playbook` 格式或 MAA `copilot` JSON）：
+命令行也一样直接跑（`--playbook` 支持 `playbook` 格式或 MAA `copilot` JSON，`--roster` 可传逗号分隔的干员名单）：
 
 ```bash
-python play.py plan --game arknights --stage <STAGE_ID>
+python play.py plan --game arknights --stage <STAGE_ID> --roster "芬,银灰,阿米娅,远山,芙蓉,末药"
 python play.py run --game arknights --stage <STAGE_ID> --playbook my_plan.json --mode practice
 ```
 
@@ -144,6 +146,8 @@ python play.py run --game arknights --stage <STAGE_ID> --playbook my_plan.json -
    换 `onnxruntime-directml` 能压到 **`360 ms`**；没显卡的话设 `intra_op_num_threads=4, use_cls=False, det_limit_side_len=480` 也能砍到 `3.3 s`。另外 Windows PowerShell 5.1 下别用 `adb exec-out screencap -p > a.png`（会被写坏成 UTF-16LE），用 Python 二进制写或 `play.py inspect --save`。
 9. **编队界面的无 `跳过` 提示条吞点击 + 过场黑帧误截结算图**  
    某些关卡第一次打开编队界面时会弹出没有 `跳过▸` 的教学提示条；进图循环里加上 `<0.5 ms` 暗条快检直接点掉即可。结算截图也要等画面亮度恢复且出现结算文字后再存图，避免抓到黑屏过渡帧。
+10. **橙红主调大地图容易误判成“已在战斗中”**  
+    只看顶部橙色像素或右上角白字（理智数字也是白的）会在橙红背景地图（例如序章）误触发。战斗快检必须同时校验顶部**暗色 HUD 底条 + 蓝色生命盾牌图标**，再配合橙色敌方计数图标。
 
 ---
 

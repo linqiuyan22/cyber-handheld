@@ -17,6 +17,7 @@ from core.loop import UniversalGameLoop
 from core.memory import GameMemory
 from core.perception import LocalVision
 from core.safety import SafetyGuard
+from games.arknights.adapter import _is_battle_active
 from games.arknights.compiler import (
     compile_playbook_to_copilot,
     fetch_or_load_level_json,
@@ -188,6 +189,20 @@ class TestCyberHandheld(unittest.TestCase):
             mem = GameMemory("arknights", root=pathlib.Path(td))
             mem.append_review_note("0-7", "阿米娅早点下很舒服")
             self.assertEqual(mem.load()["reviews"]["0-7"][0]["note"], "阿米娅早点下很舒服")
+
+    def test_09_battle_active_rejects_fiery_map_frame(self):
+        # Synthetic fiery-orange map (BGR: high R, low B, bright background, no blue rook)
+        map_img = np.zeros((900, 1600, 3), dtype=np.uint8)
+        map_img[:] = (35, 115, 220)
+        map_img[25:110, 1470:1565] = (250, 250, 250)  # bright white sanity numbers
+        self.assertFalse(_is_battle_active(map_img, vision=None))
+
+        # Synthetic battle HUD (dark center-top bar + orange enemy icon + blue rook shield)
+        hud_img = np.full((900, 1600, 3), 60, dtype=np.uint8)
+        hud_img[int(900 * 0.02) : int(900 * 0.07), int(1600 * 0.42) : int(1600 * 0.52)] = (35, 35, 35)
+        hud_img[int(900 * 0.025) : int(900 * 0.060), int(1600 * 0.385) : int(1600 * 0.415)] = (30, 120, 220)
+        hud_img[int(900 * 0.02) : int(900 * 0.07), int(1600 * 0.525) : int(1600 * 0.560)] = (220, 145, 50)
+        self.assertTrue(_is_battle_active(hud_img, vision=None))
 
 
 if __name__ == "__main__":

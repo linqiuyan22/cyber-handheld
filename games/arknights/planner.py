@@ -49,15 +49,19 @@ OPERATOR_META: Dict[str, Dict[str, Any]] = {
     "翎羽": {"cost": 8, "role": "fast_block", "hits_air": False},
     "红豆": {"cost": 9, "role": "fast_block", "hits_air": False},
     "黑角": {"cost": 14, "role": "defender", "hits_air": False},
+    "米格鲁": {"cost": 16, "role": "defender", "hits_air": False},
     "玫兰莎": {"cost": 13, "role": "guard", "hits_air": False},
     "银灰": {"cost": 18, "role": "lord_guard", "hits_air": True},
     "拉普兰德": {"cost": 19, "role": "lord_guard", "hits_air": True},
     "巡林者": {"cost": 7, "role": "sniper_aa", "hits_air": True},
     "安德切尔": {"cost": 9, "role": "sniper_aa", "hits_air": True},
+    "克洛丝": {"cost": 10, "role": "sniper_aa", "hits_air": True},
     "杰西卡": {"cost": 10, "role": "sniper_aa", "hits_air": True},
     "芙蓉": {"cost": 15, "role": "medic", "hits_air": False},
     "末药": {"cost": 17, "role": "medic", "hits_air": False},
     "阿米娅": {"cost": 18, "role": "caster", "hits_air": True},
+    "远山": {"cost": 30, "role": "aoe_caster", "hits_air": True},
+    "12F": {"cost": 22, "role": "aoe_caster", "hits_air": True},
     "初雪": {"cost": 10, "role": "caster", "hits_air": True},
     "暗索": {"cost": 11, "role": "puller", "hits_air": False},
 }
@@ -298,7 +302,9 @@ def auto_plan_stage(
     snipers.sort(key=lambda op: OPERATOR_META.get(op, {}).get("cost", 99))
     medics = [op for op in pool if OPERATOR_META.get(op, {}).get("role") == "medic"]
     medics.sort(key=lambda op: OPERATOR_META.get(op, {}).get("cost", 99))
-    casters = [op for op in pool if OPERATOR_META.get(op, {}).get("role") == "caster"]
+    casters = [op for op in pool if OPERATOR_META.get(op, {}).get("role") in ("caster", "aoe_caster")]
+    # When there are no drones and 2+ converging spawn paths, prioritize AoE caster splash after low-cost core!
+    casters.sort(key=lambda op: (0 if OPERATOR_META.get(op, {}).get("role") == "caster" else 1, OPERATOR_META.get(op, {}).get("cost", 99)))
 
     used_tiles: Set[Tuple[int, int]] = set()
     used_ops: Set[str] = set()
@@ -362,6 +368,11 @@ def auto_plan_stage(
                 if extra_op:
                     used_ops.add(extra_op)
                     used_tiles.add(mpos)
+                    # Extra flank blockers next to the blue box should face incoming flow when BFS steps sideways.
+                    if mdir in ("Up", "Down") and primary_incoming_dir in ("Left", "Right"):
+                        mdir = primary_incoming_dir
+                    elif mdir in ("Left", "Right") and primary_incoming_dir in ("Up", "Down"):
+                        mdir = primary_incoming_dir
                     extra_melee_slots.append({"name": extra_op, "location": [mpos[0], mpos[1]], "direction": mdir, "role": "extra_anchor"})
 
     def _pick_ranged(offsets: Sequence[Tuple[int, int]], weight_fn) -> Optional[Tuple[Tuple[int, int], str, Set[Tuple[int, int]]]]:

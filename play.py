@@ -109,7 +109,8 @@ def cmd_plan(args: argparse.Namespace) -> None:
     gm = GuideManager()
     t0 = time.perf_counter()
     guide = gm.fetch_stage_guide(args.game, args.stage)
-    res = auto_plan_stage(args.stage, guide=guide, fetch_community=not args.offline)
+    roster = [x.strip() for x in args.roster.split(",") if x.strip()] if args.roster else None
+    res = auto_plan_stage(args.stage, roster=roster, guide=guide, fetch_community=not args.offline)
     res["plan_ms"] = round((time.perf_counter() - t0) * 1000, 1)
     print(json.dumps(res, ensure_ascii=False, indent=2))
 
@@ -144,12 +145,14 @@ def cmd_run(args: argparse.Namespace) -> None:
                     custom_copilot = raw_pb
                 else:
                     custom_playbook = raw_pb
+            roster = [x.strip() for x in args.roster.split(",") if x.strip()] if args.roster else None
             report = adapter.run_stage(
                 args.stage,
                 out_dir=out_dir,
                 practice=practice,
                 custom_playbook=custom_playbook,
                 custom_copilot=custom_copilot,
+                roster=roster,
             )
         else:
             adapter = GenericGameAdapter(device, vision, guides, memory)
@@ -184,6 +187,7 @@ def main() -> None:
     ppl = sub.add_parser("plan", help="Auto-generate a tile-validated pre-battle tactical plan")
     ppl.add_argument("--game", default="arknights", choices=("arknights",))
     ppl.add_argument("--stage", default="0-6")
+    ppl.add_argument("--roster", default="", help="Comma-separated operator names")
     ppl.add_argument("--offline", action="store_true")
     ppl.set_defaults(func=cmd_plan)
 
@@ -200,6 +204,7 @@ def main() -> None:
     pr.add_argument("--mode", default="practice", choices=("practice", "formal"))
     pr.add_argument("--formal", action="store_true")
     pr.add_argument("--playbook", default="", help="Optional path to custom playbook or MAA copilot JSON")
+    pr.add_argument("--roster", default="", help="Comma-separated operator names for auto-planner")
     pr.add_argument("--watch-sec", type=float, default=0.0)
     pr.add_argument("--backend", default="auto", choices=("auto", "maafw", "nemu_ipc", "adb"))
     pr.add_argument("--out-dir", default="runs/run_out")

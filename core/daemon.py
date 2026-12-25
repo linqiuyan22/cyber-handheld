@@ -1,6 +1,7 @@
 """Persistent local daemon (zero cold-start MuMu IPC + warm GPU OCR + AI self-play HTTP API)."""
 from __future__ import annotations
 
+import base64
 import json
 import pathlib
 import threading
@@ -8,6 +9,8 @@ import time
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any, Dict
+
+import cv2
 
 from core.config import load_config
 from core.device import UniversalDevice
@@ -66,6 +69,37 @@ def serve_daemon(host: str = "127.0.0.1", port: int = 18765, prefer_backend: str
                         "backend": device.backend,
                         "ocr_backend": vision.ocr_backend,
                         "uptime_sec": round(time.time() - t_start, 2),
+                    },
+                )
+                return
+            if parsed.path == "/peek":
+                width = max(320, min(int((qs.get("width") or ["640"])[0]), 1280))
+                quality = max(35, min(int((qs.get("quality") or ["55"])[0]), 90))
+                with lock:
+                    t_all = time.perf_counter()
+                    img = device.screencap()
+                    cap_ms = (time.perf_counter() - t_all) * 1000
+                h, w = img.shape[:2]
+                if w > width:
+                    nh = max(1, int(h * width / w))
+                    small = cv2.resize(img, (width, nh), interpolation=cv2.INTER_AREA)
+                else:
+                    small = img
+                ok_enc, buf = cv2.imencode(".jpg", small, [int(cv2.IMWRITE_JPEG_QUALITY), quality])
+                if not ok_enc:
+                    self._send_json(500, {"ok": False, "error": "jpeg_encode_failed"})
+                    return
+                self._send_json(
+                    200,
+                    {
+                        "ok": True,
+                        "skip_ocr": True,
+                        "backend": device.backend,
+                        "size": [w, h],
+                        "preview_size": [small.shape[1], small.shape[0]],
+                        "cap_ms": round(cap_ms, 2),
+                        "total_ms": round((time.perf_counter() - t_all) * 1000, 2),
+                        "preview_b64": base64.b64encode(buf.tobytes()).decode("ascii"),
                     },
                 )
                 return
@@ -148,6 +182,57 @@ def serve_daemon(host: str = "127.0.0.1", port: int = 18765, prefer_backend: str
                     )
                     ms = (time.perf_counter() - t0) * 1000
                 self._send_json(200, {"ok": True, "swipe_ms": round(ms, 2)})
+                return
+            if parsed.path == "/batch":
+                steps = body.get("steps") or []
+                if not isinstance(steps, list) or not steps:
+                    self._send_json(400, {"ok": False, "error": "batch requires non-empty steps list"})
+                    return
+                results = []
+                t_all = time.perf_counter()
+                with lock:
+                    for st in steps[:25]:
+                        if not isinstance(st, dict):
+                            continue
+                        sa = str(st.get("action") or st.get("type") or "").strip().lower()
+                        if sa == "tap":
+                            device.tap(int(st["x"]), int(st["y"]))
+                            results.append({"action": "tap", "ok": True})
+                        elif sa == "swipe":
+                            device.swipe(
+                                int(st.get("x1", st.get("x", 0))),
+                                int(st.get("y1", st.get("y", 0))),
+                                int(st["x2"]),
+                                int(st["y2"]),
+                                int(st.get("duration_ms", 250)),
+                            )
+                            results.append({"action": "swipe", "ok": True})
+                        elif sa == "deploy":
+                            fw, fh = (device._size or (1600, 900))
+                            px_pause = int(st.get("pause_x", round(fw * 0.955)))
+                            py_pause = int(st.get("pause_y", round(fh * 0.065)))
+                            if st.get("pause_first"):
+                                device.tap(px_pause, py_pause)
+                                time.sleep(0.18)
+                            cx, cy = int(st.get("card_x", st.get("x", 0))), int(st.get("card_y", st.get("y", 0)))
+                            tx, ty = int(st.get("tile_x", st.get("x2", 0))), int(st.get("tile_y", st.get("y2", 0)))
+                            d = str(st.get("direction") or "left").lower()
+                            dist = int(st.get("dir_dist", 200))
+                            ddx, ddy = {"left": (-dist, 0), "right": (dist, 0), "up": (0, -dist), "down": (0, dist)}.get(d, (-dist, 0))
+                            device.swipe(cx, cy, tx, ty, int(st.get("drag_ms", 260)))
+                            time.sleep(0.18)
+                            device.swipe(tx, ty, tx + ddx, ty + ddy, int(st.get("dir_ms", 180)))
+                            if st.get("unpause_after"):
+                                time.sleep(0.14)
+                                device.tap(px_pause, py_pause)
+                            results.append({"action": "deploy", "ok": True, "direction": d})
+                        elif sa in ("sleep", "wait"):
+                            sec = max(0.0, min(float(st.get("sec", float(st.get("ms", 100)) / 1000.0)), 5.0))
+                            time.sleep(sec)
+                            results.append({"action": "sleep", "ok": True, "sec": sec})
+                        else:
+                            results.append({"action": sa, "ok": False, "error": "unsupported_step"})
+                self._send_json(200, {"ok": True, "results": results, "elapsed_ms": round((time.perf_counter() - t_all) * 1000, 1)})
                 return
             if parsed.path == "/playbook/validate":
                 stage_id = str(body.get("stage_id") or "").strip().upper()

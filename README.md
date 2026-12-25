@@ -118,7 +118,7 @@ python play.py serve --port 18765
 # 先查地图/攻略并生成初版参考草稿（不消耗理智）
 python play.py plan --game arknights --stage <STAGE_ID>
 
-# 小机把自己的思路写成 my_plan.json，先演习试跑，再决定要不要正式开推
+# 小机把自己的思路写成 my_plan.json，先演习试跑，再决定要不要正式开推（可选 --roster 传自己的干员名单）
 python play.py run --game arknights --stage <STAGE_ID> --playbook my_plan.json --mode practice
 python play.py run --game arknights --stage <STAGE_ID> --playbook my_plan.json --formal
 ```
@@ -140,7 +140,7 @@ python play.py run --game generic --goal "点掉公告弹窗并进入主界面" 
 **已经跑通的底座能力：**
 - [x] `maafw` / `MuMu NemuIpc` 毫秒级截图触控（11–17 ms）
 - [x] DirectML GPU 加速 OCR（`10,340 ms → 360 ms`）+ `<0.5 ms` 像素快检
-- [x] 常驻本地掌机服务 `play.py serve`（`/health`、`/inspect`、`/guide`、`/plan`、`/playbook/validate`、`/run`、`/memory`、`/memory/review`、`/tap`、`/swipe`）
+- [x] 常驻本地掌机服务 `play.py serve`（`/health`、`/peek`、`/inspect`、`/guide`、`/plan`、`/playbook/validate`、`/run`、`/memory`、`/memory/review`、`/tap`、`/swipe`、`/batch`）
 - [x] 支持小机提交自己的 `playbook.json` / `copilot.json`（`--playbook` 或 `POST /run`），开打前本地强校验格子合法性
 - [x] 5 家公开 Wiki + `prts.maa.plus` 社区参考 + 通用多通道排阵草稿生成器
 - [x] `SafetyGuard` 只拦真钱支付，放行小机自己账号的抽卡、寻访、消耗理智和商店

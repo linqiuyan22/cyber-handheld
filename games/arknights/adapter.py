@@ -9,6 +9,7 @@ import threading
 import time
 from typing import Any, Dict, List, Optional
 
+import cv2
 import numpy as np
 
 from core.perception import LocalVision
@@ -32,21 +33,34 @@ def _has_practice_banner(img_bgr: np.ndarray) -> float:
 
 
 def _is_battle_active(img_bgr: np.ndarray, vision: Optional[LocalVision] = None) -> bool:
-    """Fast <1ms pixel/HUD battle detection with ROI OCR fallback only when uncertain."""
+    """Fast <1ms pixel/HUD battle detection with ROI OCR fallback only when uncertain.
+
+    Checks the dark center-top HUD strip + blue rook life shield alongside orange enemy icon
+    so fiery orange maps (e.g. Episode 00) never trigger false positives.
+    """
     h, w = img_bgr.shape[:2]
-    # 1. Fast Practice banner + pause white glyph (<0.3ms)
-    if _has_practice_banner(img_bgr) > 0.25:
-        ok, _ = LocalVision.has_bright_corner_badge(img_bgr, (1470 / 1600, 25 / 900, 1565 / 1600, 110 / 900), 210, 0.08)
-        if ok:
-            return True
-    # 2. Fast Formal/Tutorial battle HUD check (<0.5ms):
-    #    Center-top orange enemy icon + top-right bright ||/跳过 badge + right-lower bright DP area
-    ecrop = img_bgr[int(h * 0.01) : int(h * 0.08), int(w * 0.36) : int(w * 0.44)].astype(np.int16)
-    eb, eg, er = ecrop[:, :, 0], ecrop[:, :, 1], ecrop[:, :, 2]
-    has_enemy_orange = float(((er > 180) & (er - eb > 90) & (eg > 60) & (eg < 190)).mean()) > 0.06
-    has_tr_white, _ = LocalVision.has_bright_corner_badge(img_bgr, (0.90, 0.02, 0.99, 0.13), 210, 0.06)
-    if has_enemy_orange and has_tr_white:
+    bar = cv2.cvtColor(
+        img_bgr[int(h * 0.02) : int(h * 0.07), int(w * 0.42) : int(w * 0.52)],
+        cv2.COLOR_BGR2GRAY,
+    )
+    hud_dark = float((bar < 95).mean())
+
+    bcrop = img_bgr[int(h * 0.015) : int(h * 0.078), int(w * 0.515) : int(w * 0.568)].astype(np.int16)
+    bb, bg, br = bcrop[:, :, 0], bcrop[:, :, 1], bcrop[:, :, 2]
+    has_blue_rook = float(((bb > 155) & (bb - br > 40) & (bg > 95)).mean()) > 0.025
+
+    # 1. Fast Practice banner path (requires dark HUD strip + blue rook life shield)
+    if hud_dark > 0.45 and has_blue_rook and _has_practice_banner(img_bgr) > 0.25:
         return True
+
+    # 2. Fast Formal/Tutorial battle HUD check (<0.5ms)
+    ecrop = img_bgr[int(h * 0.015) : int(h * 0.08), int(w * 0.37) : int(w * 0.43)].astype(np.int16)
+    eb, eg, er = ecrop[:, :, 0], ecrop[:, :, 1], ecrop[:, :, 2]
+    enemy_orange_frac = float(((er > 170) & (er - eb > 80) & (eg > 55) & (eg < 195)).mean())
+    has_enemy_orange = 0.03 < enemy_orange_frac < 0.45
+    if hud_dark > 0.55 and has_enemy_orange and has_blue_rook:
+        return True
+
     # 3. Fallback ROI OCR only when pixel heuristic is inconclusive
     if vision is not None:
         roi = (int(w * 0.22), 0, w, int(h * 0.13))
@@ -163,6 +177,7 @@ class ArknightsAdapter(GameAdapter):
         guide: Optional[Dict[str, Any]] = None,
         custom_playbook: Optional[Dict[str, Any]] = None,
         custom_copilot: Optional[Dict[str, Any]] = None,
+        roster: Optional[List[str]] = None,
     ) -> tuple[Dict[str, Any], Optional[Dict[str, Any]], str]:
         if custom_copilot is not None:
             return sanitize_copilot_opers(custom_copilot), None, "custom_copilot"
@@ -187,7 +202,7 @@ class ArknightsAdapter(GameAdapter):
                     "memory",
                 )
         # No custom or saved plan -> auto-plan from ArknightsGameData + PRTS.plus!
-        planned = auto_plan_stage(stage_id, guide=guide)
+        planned = auto_plan_stage(stage_id, roster=roster, guide=guide)
         print(f"[AUTO-PLAN] {planned['briefing']['summary']}", flush=True)
         return planned["copilot"], planned["briefing"], "auto_planner"
 
@@ -308,6 +323,7 @@ class ArknightsAdapter(GameAdapter):
         practice: bool = True,
         custom_playbook: Optional[Dict[str, Any]] = None,
         custom_copilot: Optional[Dict[str, Any]] = None,
+        roster: Optional[List[str]] = None,
         **kwargs: Any,
     ) -> Dict[str, Any]:
         out_dir.mkdir(parents=True, exist_ok=True)
@@ -315,7 +331,7 @@ class ArknightsAdapter(GameAdapter):
         guide = self.fetch_guide(stage_id)
         t_plan = time.perf_counter()
         copilot, auto_briefing, plan_source = self._build_copilot(
-            stage_id, guide=guide, custom_playbook=custom_playbook, custom_copilot=custom_copilot
+            stage_id, guide=guide, custom_playbook=custom_playbook, custom_copilot=custom_copilot, roster=roster
         )
         plan_ms = round((time.perf_counter() - t_plan) * 1000, 1)
         saved = self.memory.get_stage_playbook(stage_id) or {}
@@ -436,7 +452,7 @@ class ArknightsAdapter(GameAdapter):
                 continue
             top_r = self._read_sanity_text(cur)
             has_map_hint = bool(
-                self.vision.find_text(cur, ["EPISODE", "当前进度", "TR-4", "0-5", "0-6"], roi=(0, int(h * 0.2), w, h), min_score=0.65)
+                self.vision.find_text(cur, ["EPISODE", "当前进度", "TR-4", "TR-6", "0-5", "0-6", "0-7", "0-8"], roi=(0, int(h * 0.2), w, h), min_score=0.65)
             )
             has_result_hint = bool(self.vision.find_text(cur, ["行动结束", "MISSION", "首次掉落", "等级提升"], min_score=0.65))
             if has_map_hint and not has_result_hint and step >= 1:

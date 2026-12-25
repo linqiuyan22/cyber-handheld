@@ -15,6 +15,7 @@ NO_SKILL_OPERATORS = frozenset({"夜刀", "巡林者", "黑角", "杜林", "12F"
 OPERATOR_POSITION = {
     "夜刀": "MELEE",
     "黑角": "MELEE",
+    "米格鲁": "MELEE",
     "红豆": "MELEE",
     "芬": "MELEE",
     "翎羽": "MELEE",
@@ -24,11 +25,14 @@ OPERATOR_POSITION = {
     "暗索": "ALL",
     "巡林者": "RANGED",
     "安德切尔": "RANGED",
+    "克洛丝": "RANGED",
     "杰西卡": "RANGED",
     "芙蓉": "RANGED",
     "末药": "RANGED",
     "初雪": "RANGED",
     "阿米娅": "RANGED",
+    "远山": "RANGED",
+    "12F": "RANGED",
 }
 
 _DIR_MAP = {"up": "Up", "down": "Down", "left": "Left", "right": "Right", "none": "None", "上": "Up", "下": "Down", "左": "Left", "右": "Right", "无": "None"}
