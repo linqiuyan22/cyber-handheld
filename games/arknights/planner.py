@@ -342,6 +342,27 @@ def auto_plan_stage(
         lane_assignments.append({"blue_box": list(ln["blue_box"]), "front": list(front_pos), "rear": list(rear_pos) if rear_pos else None})
 
     primary_targets: Set[Tuple[int, int]] = {tuple(s["location"]) for s in front_slots + rear_slots}
+    primary_incoming_dir = front_slots[0]["direction"] if front_slots else "Left"
+    _dir_delta = {"Left": (-1, 0), "Right": (1, 0), "Up": (0, -1), "Down": (0, 1)}
+    upstream_targets: Set[Tuple[int, int]] = set()
+    for s in front_slots + rear_slots:
+        ddx, ddy = _dir_delta.get(s["direction"], (-1, 0))
+        ux, uy = s["location"][0] + ddx, s["location"][1] + ddy
+        if 0 <= ux < w and 0 <= uy < h:
+            upstream_targets.add((ux, uy))
+
+    # Extra melee choke slots (e.g. 3rd tile in a single-lane corridor) to utilize full deploy limit
+    extra_melee_slots: List[Dict[str, Any]] = []
+    if lanes:
+        for ln in lanes:
+            for mpos, mdir in ln["chokes"][2:]:
+                if mpos in used_tiles:
+                    continue
+                extra_op = next((op for op in (lords + defenders) if op not in used_ops), None)
+                if extra_op:
+                    used_ops.add(extra_op)
+                    used_tiles.add(mpos)
+                    extra_melee_slots.append({"name": extra_op, "location": [mpos[0], mpos[1]], "direction": mdir, "role": "extra_anchor"})
 
     def _pick_ranged(offsets: Sequence[Tuple[int, int]], weight_fn) -> Optional[Tuple[Tuple[int, int], str, Set[Tuple[int, int]]]]:
         best = None
@@ -357,7 +378,7 @@ def auto_plan_stage(
             return None
         return best[1], best[2], best[3]
 
-    # 3. Assign AA Snipers covering FLY routes + ground chokes
+    # 3. Assign AA Snipers covering FLY routes + ground chokes + actual upstream approach
     sniper_slots: List[Dict[str, Any]] = []
     covered_fly: Set[Tuple[int, int]] = set()
     for sp_op in snipers[:2]:
@@ -369,9 +390,9 @@ def auto_plan_stage(
                 len((cov & fly_tiles) - covered_fly) * 6
                 + len(cov & fly_tiles) * 2
                 + len(cov & primary_targets) * 3
+                + len(cov & upstream_targets) * 2
                 + len(cov & all_ground_chokes)
-                # Slight preference for facing Left on standard left->right maps
-                + (0.5 if d == "Left" else 0.0)
+                + (0.5 if d == primary_incoming_dir else 0.0)
                 - 0.1 * abs(pos[1] - h / 2)
             ),
         )
@@ -394,7 +415,7 @@ def auto_plan_stage(
                 len((cov & primary_targets) - healed_targets) * 10
                 + len(cov & primary_targets) * 3
                 + (1.5 if pos in (cov & primary_targets) else 0.0)
-                + (0.3 if d in ("Down", "Up", "Right") else 0.0)
+                + (0.3 if d in ("Down", "Up", primary_incoming_dir) else 0.0)
             ),
         )
         if pick:
@@ -404,9 +425,8 @@ def auto_plan_stage(
             healed_targets |= (cov & primary_targets)
             medic_slots.append({"name": md_op, "location": [pos[0], pos[1]], "direction": d, "role": "medic"})
 
-    # 5. Fill any remaining deploy slots with Casters covering upstream lane + chokes
+    # 5. Fill remaining deploy slots with Casters covering upstream lane + chokes
     caster_slots: List[Dict[str, Any]] = []
-    upstream_targets: Set[Tuple[int, int]] = {(x - 1, y) for (x, y) in primary_targets if x - 1 >= 0}
     for cs_op in casters:
         if len(front_slots) + len(rear_slots) + len(sniper_slots) + len(medic_slots) + len(caster_slots) >= deploy_limit:
             break
@@ -418,6 +438,7 @@ def auto_plan_stage(
                 len(cov & primary_targets) * 4
                 + len(cov & upstream_targets) * 3
                 + len(cov & fly_tiles) * 2
+                + (0.5 if d == primary_incoming_dir else 0.0)
             ),
         )
         if pick:
@@ -427,7 +448,8 @@ def auto_plan_stage(
             caster_slots.append({"name": cs_op, "location": [pos[0], pos[1]], "direction": d, "role": "caster"})
 
     # 6. DP-safe round-robin deployment order:
-    #    Fast blocker on EVERY lane -> primary AA sniper -> first medic -> heavy anchors -> remaining AA/medic/caster
+    #    - With drones: fast blockers -> AA sniper -> anchor -> medic -> rest
+    #    - Without drones (e.g. armored lanes like 0-7): fast blockers -> anchor -> medic -> caster (Arts!) -> snipers -> extra melee
     ordered: List[Dict[str, Any]] = []
     ordered.extend(front_slots)
     if has_drones and sniper_slots:
@@ -438,8 +460,14 @@ def auto_plan_stage(
     ordered.extend(rear_slots[1:])
     if len(medic_slots) > 1:
         ordered.append(medic_slots[1])
-    ordered.extend(sniper_slots[1:] if has_drones else sniper_slots)
-    ordered.extend(caster_slots)
+    if has_drones:
+        ordered.extend(sniper_slots[1:])
+        ordered.extend(caster_slots)
+    else:
+        ordered.extend(caster_slots)
+        ordered.extend(sniper_slots)
+    if len(ordered) < deploy_limit:
+        ordered.extend(extra_melee_slots)
     ordered = ordered[:deploy_limit]
 
     opers = [normalize_oper_entry(s["name"]) for s in ordered]

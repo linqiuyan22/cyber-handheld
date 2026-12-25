@@ -371,6 +371,10 @@ class ArknightsAdapter(GameAdapter):
                 if sk is not None:
                     self._dismiss_story_skip(frame)
                     continue
+                if LocalVision.has_dark_story_banner(frame)[0]:
+                    # Squad-prep PRTS tutorial tooltip (e.g. 0-7 Support Unit tip) has no SKIP icon.
+                    self.device.tap(int(w * 0.38), int(h * 0.18))
+                    continue
                 if self._has_prep_start_button(frame):
                     self.device.tap(int(w * 1375 / 1600), int(h * 650 / 900))
             if not active:
@@ -386,7 +390,16 @@ class ArknightsAdapter(GameAdapter):
             self._dismiss_story_skip(res_img)
             time.sleep(1.5)
             res_img = self.device.screencap()
-        time.sleep(2.2)
+        # Wait past black fade transition until settlement screen is clearly visible
+        t_res = time.time()
+        while (time.time() - t_res) < 12.0:
+            cand = self.device.screencap()
+            if float(cand.mean()) > 22.0 and self.vision.find_text(cand, ["行动结束", "MISSION", "首次掉落", "任务失败"], min_score=0.55):
+                res_img = cand
+                break
+            if float(cand.mean()) > 22.0:
+                res_img = cand
+            time.sleep(0.7)
         self.device.screencap(out_dir / "05_result.png")
 
         sanity_after = ""
