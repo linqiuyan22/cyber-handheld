@@ -163,16 +163,27 @@ def _star4(cx: float, cy: float, r: float, color: str, opacity: float = 0.9, rot
 
 def _render_nocturne_html(font_css: str) -> str:
     sunburst = _sunburst_svg(924, 318, gold="#E7C986", cream="#F7F0E2", crimson="#B83B35", teal="#56AFA5")
+    # Crisp optical cross-flare stars
+    def _flare_star(cx: float, cy: float, r: float, color: str, opacity: float = 0.92, rot: float = 0.0) -> str:
+        return (
+            _star4(cx, cy, r, color, opacity, rot)
+            + f'<line x1="{cx - r*2.3:.1f}" y1="{cy:.1f}" x2="{cx + r*2.3:.1f}" y2="{cy:.1f}" '
+              f'stroke="{color}" stroke-opacity="{opacity*0.32:.2f}" stroke-width="0.7"/>'
+            + f'<line x1="{cx:.1f}" y1="{cy - r*2.3:.1f}" x2="{cx:.1f}" y2="{cy + r*2.3:.1f}" '
+              f'stroke="{color}" stroke-opacity="{opacity*0.32:.2f}" stroke-width="0.7"/>'
+        )
+
     stars = "\n".join(
         [
+            _flare_star(622, 148, 17, "#FFFFFF", 0.94),
+            _flare_star(1154, 126, 15, "#FFF3D6", 0.88),
+            _flare_star(782, 524, 14, "#FFFFFF", 0.84, 4),
             _star4(268, 92, 10, "#F6E7C1", 0.72),
-            _star4(622, 152, 16, "#FFFFFF", 0.92),
             _star4(658, 456, 12, "#E8CB8B", 0.84, 10),
-            _star4(1152, 124, 14, "#F8EBD0", 0.86),
-            _star4(1192, 488, 10, "#56AFA5", 0.78, 18),
-            _star4(748, 108, 9, "#E8CB8B", 0.72),
-            _star4(786, 526, 13, "#FFFFFF", 0.82, 5),
-            _star4(584, 542, 8, "#E8CB8B", 0.65),
+            _star4(1192, 488, 10, "#56AFA5", 0.80, 18),
+            _star4(748, 108, 9, "#E8CB8B", 0.74),
+            _star4(584, 540, 8, "#E8CB8B", 0.68),
+            _star4(492, 232, 7.5, "#FFF3D6", 0.72),
         ]
     )
     return f"""<!DOCTYPE html>
@@ -185,7 +196,7 @@ def _render_nocturne_html(font_css: str) -> str:
   * {{ box-sizing: border-box; margin: 0; padding: 0; }}
   html, body {{
     width: 1280px; height: 640px; overflow: hidden;
-    background: #0A1526;
+    background: #060D19;
     font-family: 'InstSerif', Georgia, serif;
     -webkit-font-smoothing: antialiased;
   }}
@@ -193,138 +204,155 @@ def _render_nocturne_html(font_css: str) -> str:
     position: relative;
     width: 1280px; height: 640px; overflow: hidden;
     background:
-      radial-gradient(ellipse 680px 520px at 72% 49%, rgba(196, 82, 65, 0.21) 0%, rgba(196, 82, 65, 0.04) 44%, transparent 72%),
-      radial-gradient(ellipse 560px 440px at 72% 48%, rgba(232, 200, 132, 0.16) 0%, transparent 62%),
-      radial-gradient(ellipse 500px 360px at 18% 72%, rgba(76, 148, 144, 0.15) 0%, transparent 66%),
-      radial-gradient(ellipse 460px 300px at 14% 22%, rgba(86, 118, 178, 0.18) 0%, transparent 68%),
-      linear-gradient(132deg, #07101E 0%, #0D1E35 46%, #14273F 76%, #101A2C 100%);
+      radial-gradient(ellipse 720px 560px at 72% 49%, rgba(206, 86, 62, 0.24) 0%, rgba(196, 82, 65, 0.06) 44%, transparent 74%),
+      radial-gradient(ellipse 560px 440px at 72% 48%, rgba(242, 208, 134, 0.20) 0%, transparent 62%),
+      radial-gradient(ellipse 540px 400px at 18% 72%, rgba(64, 146, 142, 0.18) 0%, transparent 66%),
+      radial-gradient(ellipse 500px 320px at 16% 18%, rgba(82, 114, 178, 0.20) 0%, transparent 68%),
+      linear-gradient(132deg, #050C18 0%, #0B1B30 46%, #13253D 76%, #0D1627 100%);
   }}
-  .art, .grain {{ position: absolute; inset: 0; width: 1280px; height: 640px; pointer-events: none; }}
-  .grain {{ opacity: 0.40; mix-blend-mode: soft-light; }}
+  .art, .fg-dof, .paper, .grain, .vignette {{
+    position: absolute; inset: 0; width: 1280px; height: 640px; pointer-events: none;
+  }}
+  .clouds {{ position: absolute; inset: 0; width: 1280px; height: 640px; filter: blur(6px); opacity: 0.92; pointer-events: none; }}
+  .fg-dof {{ filter: blur(7px); opacity: 0.62; }}
+  .paper {{ opacity: 0.50; mix-blend-mode: screen; }}
+  .grain {{ opacity: 0.58; mix-blend-mode: soft-light; }}
+  .vignette {{
+    background: radial-gradient(ellipse 76% 76% at 50% 50%, transparent 48%, rgba(3, 6, 14, 0.58) 100%);
+  }}
 
   .frame {{
     position: absolute; inset: 22px;
-    border: 1px solid rgba(232, 203, 139, 0.28);
+    border: 1px solid rgba(232, 203, 139, 0.30);
     pointer-events: none;
   }}
   .frame::before {{
     content: ""; position: absolute; inset: 5px;
-    border: 0.6px solid rgba(247, 240, 226, 0.11);
+    border: 0.6px solid rgba(247, 240, 226, 0.13);
   }}
   .corner {{
     position: absolute; font-family: 'GeistMono', monospace;
     font-size: 10.5px; letter-spacing: 0.22em;
-    color: rgba(242, 231, 208, 0.68);
+    color: rgba(244, 234, 212, 0.72);
     text-transform: uppercase;
+    text-shadow: 0 1px 10px rgba(4, 8, 16, 0.7);
   }}
   .c-tl {{ top: 40px; left: 46px; }}
   .c-tr {{ top: 38px; right: 46px; text-align: right; }}
   .c-tr .brand {{
     font-family: 'InstSerif', Georgia, serif; font-style: italic;
     font-size: 20px; letter-spacing: 0.04em; text-transform: none;
-    color: #F7EFE0; display: block; line-height: 1;
+    color: #FAF2E3; display: block; line-height: 1;
   }}
   .c-tr .sub {{
     display: block; margin-top: 5px;
     font-family: 'GeistMono', monospace; font-size: 9.5px;
-    letter-spacing: 0.20em; color: rgba(231, 201, 134, 0.72);
+    letter-spacing: 0.20em; color: rgba(235, 205, 138, 0.76);
   }}
   .c-bl {{ bottom: 40px; left: 46px; }}
   .c-br {{ bottom: 40px; right: 46px; }}
 
   .title-block {{
-    position: absolute; left: 78px; top: 146px; width: 540px;
+    position: absolute; left: 78px; top: 144px; width: 550px;
     z-index: 5;
   }}
   .eyebrow {{
     display: flex; align-items: center; gap: 12px;
     font-family: 'CrimsonIt', 'InstSerif', serif; font-style: italic;
     font-size: 19px; letter-spacing: 0.08em;
-    color: rgba(235, 208, 146, 0.88);
+    color: rgba(240, 212, 152, 0.92);
     margin-bottom: 10px;
+    text-shadow: 0 2px 14px rgba(5, 10, 20, 0.65);
   }}
-  .eyebrow-line {{ width: 34px; height: 1px; background: rgba(231, 201, 134, 0.62); }}
+  .eyebrow-line {{ width: 34px; height: 1px; background: linear-gradient(90deg, rgba(231, 201, 134, 0.25), rgba(231, 201, 134, 0.85)); }}
+  .title-en-wrap {{
+    filter: drop-shadow(0 0 26px rgba(246, 218, 154, 0.24)) drop-shadow(0 8px 22px rgba(4, 8, 18, 0.56));
+  }}
   .title-en {{
     font-family: 'InstSerif', Georgia, serif;
     font-style: italic; font-weight: 400;
     font-size: 106px; line-height: 0.96;
     letter-spacing: -0.01em;
     color: #FAF3E5;
-    text-shadow: 0 0 38px rgba(246, 226, 178, 0.26), 0 6px 24px rgba(5, 10, 20, 0.50);
+    background: linear-gradient(168deg, #FFFBF2 0%, #FAF0D8 42%, #E5C27C 88%, #CFA457 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
   }}
   .title-en .indent {{
     display: inline-block; padding-left: 52px;
-    color: #F4E0B5;
+    background: linear-gradient(168deg, #FFF6E0 0%, #F4DCA8 46%, #D9B063 96%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
   }}
   .swash {{
     margin-top: 2px; margin-left: -4px;
-    width: 472px; height: 34px; display: block;
+    width: 476px; height: 34px; display: block;
+    filter: drop-shadow(0 0 8px rgba(235, 202, 130, 0.42));
   }}
   .title-zh-row {{
-    display: flex; align-items: center; gap: 18px;
+    display: flex; align-items: center; gap: 16px;
     margin-top: 4px; padding-left: 4px;
   }}
   .title-zh {{
     font-family: 'DisplaySong', 'Noto Serif SC', serif;
     font-size: 46px; letter-spacing: 0.28em;
-    color: #F7EFE2;
-    text-shadow: 0 2px 18px rgba(6, 12, 24, 0.55);
+    color: #FAF2E4;
+    text-shadow: 0 0 22px rgba(246, 224, 174, 0.24), 0 3px 18px rgba(5, 10, 22, 0.65);
   }}
   .title-seal {{
     display: inline-flex; align-items: center; gap: 6px;
     padding: 4px 11px 5px;
-    border-top: 1px solid rgba(231, 201, 134, 0.62);
-    border-bottom: 1px solid rgba(231, 201, 134, 0.62);
-    background: linear-gradient(90deg, rgba(168, 54, 48, 0.34), rgba(168, 54, 48, 0.16));
-    color: #F6DFC9;
+    border-top: 1px solid rgba(235, 206, 140, 0.64);
+    border-bottom: 1px solid rgba(235, 206, 140, 0.64);
+    background: linear-gradient(90deg, rgba(168, 54, 48, 0.38), rgba(168, 54, 48, 0.16));
+    color: #F7E2CC;
     font-family: 'BodySong', 'Noto Serif SC', serif;
     font-size: 12px; letter-spacing: 0.24em;
+    box-shadow: 0 2px 12px rgba(12, 6, 10, 0.35);
   }}
   .seal-dot {{ width: 4px; height: 4px; background: #E7C986; transform: rotate(45deg); }}
   .tagline {{
     margin-top: 20px; padding-left: 4px;
     font-family: 'BodySong', 'Noto Serif SC', serif;
     font-size: 16px; line-height: 1.78; letter-spacing: 0.08em;
-    color: rgba(235, 228, 214, 0.82);
+    color: rgba(239, 232, 218, 0.86);
+    text-shadow: 0 2px 14px rgba(5, 10, 20, 0.72);
   }}
-  .tagline strong {{ color: #F0D28E; font-weight: 400; }}
+  .tagline strong {{ color: #F2D492; font-weight: 400; }}
 </style>
 </head>
 <body>
 <div class="canvas">
+  <!-- Layer 1: Painterly fBM ink-wash twilight clouds -->
+  <canvas id="clouds" class="clouds" width="1280" height="640"></canvas>
+  <!-- Layer 2: Crushed gold-leaf washes + crepuscular rays + dry-brush silk ribbon + petals -->
   <canvas id="fx" class="art" width="1280" height="640"></canvas>
 
+  <!-- Layer 3: Handcrafted SVG celestial sunburst halo & flare stars -->
   <svg class="art" viewBox="0 0 1280 640" xmlns="http://www.w3.org/2000/svg">
     <defs>
       <radialGradient id="sunCore" cx="50%" cy="46%" r="54%">
-        <stop offset="0%" stop-color="#E47A63" stop-opacity="0.96"/>
-        <stop offset="48%" stop-color="#B93E36" stop-opacity="0.92"/>
-        <stop offset="86%" stop-color="#6B1E24" stop-opacity="0.88"/>
-        <stop offset="100%" stop-color="#2D1420" stop-opacity="0.95"/>
+        <stop offset="0%" stop-color="#EE856A" stop-opacity="0.98"/>
+        <stop offset="46%" stop-color="#BD3F36" stop-opacity="0.94"/>
+        <stop offset="84%" stop-color="#6B1C23" stop-opacity="0.92"/>
+        <stop offset="100%" stop-color="#2A111C" stop-opacity="0.96"/>
       </radialGradient>
       <radialGradient id="haloFill" cx="50%" cy="30%" r="75%">
-        <stop offset="0%" stop-color="#F1D69B" stop-opacity="0.24"/>
+        <stop offset="0%" stop-color="#F6DC9E" stop-opacity="0.28"/>
         <stop offset="100%" stop-color="#B88E4A" stop-opacity="0.03"/>
       </radialGradient>
       <linearGradient id="rayGold" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0%" stop-color="#FFF6E2" stop-opacity="0.96"/>
-        <stop offset="55%" stop-color="#E2BC72" stop-opacity="0.82"/>
-        <stop offset="100%" stop-color="#9A7138" stop-opacity="0.32"/>
+        <stop offset="0%" stop-color="#FFF7E6" stop-opacity="0.98"/>
+        <stop offset="52%" stop-color="#E5BE72" stop-opacity="0.86"/>
+        <stop offset="100%" stop-color="#9B7034" stop-opacity="0.34"/>
       </linearGradient>
       <radialGradient id="starBright" cx="50%" cy="50%" r="50%">
         <stop offset="0%" stop-color="#FFFFFF"/>
         <stop offset="55%" stop-color="#FBE9C0"/>
         <stop offset="100%" stop-color="#E3B664"/>
       </radialGradient>
-      <linearGradient id="ribbonGrad" x1="0%" y1="100%" x2="100%" y2="0%">
-        <stop offset="0%" stop-color="#56AFA5" stop-opacity="0.02"/>
-        <stop offset="28%" stop-color="#EDE3CE" stop-opacity="0.16"/>
-        <stop offset="55%" stop-color="#F7E6BE" stop-opacity="0.44"/>
-        <stop offset="84%" stop-color="#E7C986" stop-opacity="0.28"/>
-        <stop offset="100%" stop-color="#D1564A" stop-opacity="0.04"/>
-      </linearGradient>
       <filter id="softGlow" x="-60%" y="-60%" width="220%" height="220%">
-        <feGaussianBlur stdDeviation="5.0" result="blur"/>
+        <feGaussianBlur stdDeviation="5.2" result="blur"/>
         <feMerge>
           <feMergeNode in="blur"/>
           <feMergeNode in="SourceGraphic"/>
@@ -332,34 +360,33 @@ def _render_nocturne_html(font_css: str) -> str:
       </filter>
     </defs>
 
-    <g fill="none">
-      <path id="ribbonPath" d="M -30,506 C 175,492 310,412 465,356 C 635,292 752,456 948,414 C 1106,380 1194,256 1320,178"
-            stroke="url(#ribbonGrad)" stroke-width="52" stroke-linecap="round" opacity="0.34"/>
-      <path d="M -30,506 C 175,492 310,412 465,356 C 635,292 752,456 948,414 C 1106,380 1194,256 1320,178"
-            stroke="#F6EEDB" stroke-opacity="0.24" stroke-width="0.95"/>
-      <path d="M -30,490 C 177,476 312,396 467,340 C 637,276 754,440 950,398 C 1108,364 1196,240 1322,162"
-            stroke="#E7C986" stroke-opacity="0.22" stroke-width="0.85"/>
-      <path d="M -30,522 C 173,508 308,428 463,372 C 633,308 750,472 946,430 C 1104,396 1192,272 1318,194"
-            stroke="#56AFA5" stroke-opacity="0.22" stroke-width="0.85"/>
-      <path d="M 520,76 C 696,12 870,66 1026,210 C 1144,320 1204,432 1320,462"
-            stroke="#F3DFB2" stroke-opacity="0.14" stroke-width="1.0" stroke-dasharray="3 6"/>
-    </g>
-
+    <!-- Delicate upper orbital arc echoing Ref 2 / Ref 3 -->
+    <path d="M 488,82 C 674,4 868,62 1030,212 C 1148,322 1206,432 1320,464"
+          fill="none" stroke="#F3DFB2" stroke-opacity="0.16" stroke-width="1.0" stroke-dasharray="3 6"/>
     {sunburst}
     <g filter="url(#softGlow)">{stars}</g>
   </svg>
 
+  <!-- Layer 4: Foreground blurred depth-of-field light/petal accents -->
+  <canvas id="fgDof" class="fg-dof" width="1280" height="640"></canvas>
+
+  <!-- Typography -->
   <div class="title-block">
     <div class="eyebrow"><span class="eyebrow-line"></span>Winter Edition · Open Source Companion</div>
-    <div class="title-en">Cyber<br/><span class="indent">Handheld</span></div>
-    <svg class="swash" viewBox="0 0 472 34" fill="none" xmlns="http://www.w3.org/2000/svg">
-      <path d="M 6,16 C 95,35 224,3 346,18 C 396,24 434,20 462,8" stroke="#E7C986" stroke-opacity="0.85" stroke-width="1.55" stroke-linecap="round"/>
-      <circle cx="462" cy="8" r="2.6" fill="#FAF3E5"/>
+    <div class="title-en-wrap">
+      <div class="title-en">Cyber<br/><span class="indent">Handheld</span></div>
+    </div>
+    <svg class="swash" viewBox="0 0 476 34" fill="none" xmlns="http://www.w3.org/2000/svg">
+      <path d="M 6,16 C 95,35 224,3 346,18 C 396,24 434,20 462,8" stroke="#E7C986" stroke-opacity="0.88" stroke-width="1.55" stroke-linecap="round"/>
+      <circle cx="462" cy="8" r="2.7" fill="#FFF7E6"/>
       <circle cx="6" cy="16" r="2.0" fill="#E7C986"/>
     </svg>
     <div class="title-zh-row">
       <span class="title-zh">赛博掌机</span>
       <span class="title-seal"><span class="seal-dot"></span>岁末特辑<span class="seal-dot"></span></span>
+      <svg width="16" height="16" viewBox="-10 -10 20 20" style="transform: translateY(-2px); opacity: 0.85;">
+        <path d="M 0,-9 Q 1.2,-1.2 9,0 Q 1.2,1.2 0,9 Q -1.2,1.2 -9,0 Q -1.2,-1.2 0,-9 Z" fill="#F2D492"/>
+      </svg>
     </div>
     <div class="tagline">
       在电脑里给自家小机攒一台专属安卓掌机——<br/>
@@ -367,6 +394,7 @@ def _render_nocturne_html(font_css: str) -> str:
     </div>
   </div>
 
+  <!-- Layer 5: Gallery frame, paper fibers, analog film grain, vignette -->
   <div class="frame"></div>
   <div class="corner c-tl">NO. 01 &nbsp;·&nbsp; NOCTURNE</div>
   <div class="corner c-tr">
@@ -376,83 +404,310 @@ def _render_nocturne_html(font_css: str) -> str:
   <div class="corner c-bl">ANDROID EMULATOR &nbsp;·&nbsp; OPEN SOURCE</div>
   <div class="corner c-br">MIT &nbsp;·&nbsp; 2026</div>
 
+  <canvas id="paper" class="paper" width="1280" height="640"></canvas>
   <canvas id="grain" class="grain" width="1280" height="640"></canvas>
+  <div class="vignette"></div>
 </div>
 
 <script>
 (() => {{
   let seed = 20261225;
   const rand = () => {{ seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; }};
-  const fx = document.getElementById('fx').getContext('2d');
+  const hash2 = (x, y) => {{
+    let h = (x * 374761393 + y * 668265263) ^ 0x5bd1e995;
+    h = Math.imul(h ^ (h >>> 13), 1274126177);
+    return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+  }};
+  const smooth = t => t * t * (3 - 2 * t);
+  const vnoise = (x, y) => {{
+    const xi = Math.floor(x), yi = Math.floor(y);
+    const xf = smooth(x - xi), yf = smooth(y - yi);
+    const a = hash2(xi, yi), b = hash2(xi + 1, yi);
+    const c = hash2(xi, yi + 1), d = hash2(xi + 1, yi + 1);
+    return a + (b - a) * xf + (c - a) * yf + (a - b - c + d) * xf * yf;
+  }};
+  const fbm = (x, y, oct = 4) => {{
+    let sum = 0, amp = 0.5, freq = 1, norm = 0;
+    for (let i = 0; i < oct; i++) {{
+      sum += vnoise(x * freq, y * freq) * amp;
+      norm += amp; amp *= 0.5; freq *= 2.02;
+    }}
+    return sum / norm;
+  }};
+
   const inTextSafe = (x, y) => (x > 55 && x < 595 && y > 130 && y < 545);
   const inCornerSafe = (x, y) => (y < 78 || y > 560) && (x < 340 || x > 970);
 
-  for (let i = 0; i < 250; i++) {{
+  // --- LAYER 1: Procedural painterly ink-wash twilight clouds ---
+  const cw = 320, ch = 160;
+  const off = document.createElement('canvas');
+  off.width = cw; off.height = ch;
+  const octx = off.getContext('2d');
+  const idc = octx.createImageData(cw, ch);
+  for (let py = 0; py < ch; py++) {{
+    for (let px = 0; px < cw; px++) {{
+      const u = px / cw, v = py / ch;
+      const n1 = fbm(u * 4.6 + 1.3, v * 3.0 + 0.7, 4);
+      const n2 = fbm(u * 8.5 - 2.1, v * 5.2 + 3.4, 3);
+      const cloud = Math.max(0, (n1 * 0.72 + n2 * 0.28) - 0.36) / 0.64;
+
+      const dx = (u - 0.722) * 1.45, dy = (v - 0.495);
+      const haloDist = Math.sqrt(dx * dx + dy * dy);
+      const warmHalo = Math.exp(-haloDist * haloDist * 7.8) * (0.55 + 0.55 * n1);
+      const tealMist = Math.exp(-Math.pow((u - 0.20) * 1.3, 2) - Math.pow((v - 0.76) * 1.7, 2)) * n2;
+      const goldBand = Math.exp(-Math.pow((v - (0.78 - u * 0.26)) * 4.4, 2)) * cloud * Math.max(0, u - 0.22);
+
+      let r = 8 + cloud * 22 + warmHalo * 168 + tealMist * 24 + goldBand * 124;
+      let g = 18 + cloud * 38 + warmHalo * 78 + tealMist * 92 + goldBand * 94;
+      let b = 38 + cloud * 58 + warmHalo * 54 + tealMist * 94 + goldBand * 44;
+      const idx = (py * cw + px) * 4;
+      idc.data[idx] = Math.min(255, r);
+      idc.data[idx+1] = Math.min(255, g);
+      idc.data[idx+2] = Math.min(255, b);
+      idc.data[idx+3] = Math.min(255, Math.floor(85 + cloud * 120 + warmHalo * 110 + tealMist * 75));
+    }}
+  }}
+  octx.putImageData(idc, 0, 0);
+  const cctx = document.getElementById('clouds').getContext('2d');
+  cctx.imageSmoothingEnabled = true;
+  cctx.drawImage(off, 0, 0, 1280, 640);
+
+  const fx = document.getElementById('fx').getContext('2d');
+
+  // --- Soft crepuscular atmospheric rays radiating from the celestial halo ---
+  fx.save();
+  fx.translate(924, 318);
+  for (let i = 0; i < 16; i++) {{
+    const ang = (i * Math.PI * 2) / 16 + (rand() - 0.5) * 0.14;
+    const len = 360 + rand() * 190;
+    const spread = 0.045 + rand() * 0.06;
+    const gr = fx.createLinearGradient(0, 0, Math.cos(ang) * len, Math.sin(ang) * len);
+    gr.addColorStop(0, 'rgba(246, 214, 146, 0.14)');
+    gr.addColorStop(0.55, 'rgba(218, 122, 92, 0.04)');
+    gr.addColorStop(1, 'rgba(218, 122, 92, 0)');
+    fx.fillStyle = gr;
+    fx.beginPath();
+    fx.moveTo(0, 0);
+    fx.lineTo(Math.cos(ang - spread) * len, Math.sin(ang - spread) * len);
+    fx.lineTo(Math.cos(ang + spread) * len, Math.sin(ang + spread) * len);
+    fx.closePath();
+    fx.fill();
+  }}
+  fx.restore();
+
+  // --- Background dreamy bokeh orbs ---
+  for (let i = 0; i < 34; i++) {{
     const x = rand() * 1280, y = rand() * 640;
-    if (inTextSafe(x, y) && rand() < 0.72) continue;
-    const r = rand() < 0.88 ? 0.5 + rand() * 1.05 : 1.5 + rand() * 1.4;
-    const a = 0.14 + rand() * 0.56;
-    fx.fillStyle = rand() < 0.35 ? `rgba(235, 206, 138, ${{a}})` : `rgba(248, 244, 234, ${{a}})`;
+    const r = 18 + rand() * 52;
+    const pick = rand();
+    const col = pick < 0.45 ? [242, 204, 128] : (pick < 0.78 ? [224, 114, 98] : [86, 178, 168]);
+    const bg = fx.createRadialGradient(x, y, 0, x, y, r);
+    const a = inTextSafe(x, y) ? 0.03 + rand() * 0.04 : 0.05 + rand() * 0.09;
+    bg.addColorStop(0, `rgba(${{col[0]}},${{col[1]}},${{col[2]}},${{a}})`);
+    bg.addColorStop(0.7, `rgba(${{col[0]}},${{col[1]}},${{col[2]}},${{a*0.35}})`);
+    bg.addColorStop(1, `rgba(${{col[0]}},${{col[1]}},${{col[2]}},0)`);
+    fx.fillStyle = bg;
     fx.beginPath(); fx.arc(x, y, r, 0, Math.PI * 2); fx.fill();
   }}
 
-  const rp = document.getElementById('ribbonPath');
-  if (rp && rp.getTotalLength) {{
-    const total = rp.getTotalLength();
-    for (let i = 0; i < 110; i++) {{
-      const pt = rp.getPointAtLength(rand() * total);
-      const px = pt.x + (rand() - 0.5) * 44;
-      const py = pt.y + (rand() - 0.5) * 44;
-      if (inTextSafe(px, py)) continue;
-      const r = 0.7 + rand() * 1.7;
-      fx.fillStyle = rand() < 0.5 ? `rgba(255, 245, 218, ${{0.28 + rand()*0.55}})` : `rgba(231, 201, 134, ${{0.26 + rand()*0.5}})`;
-      fx.beginPath(); fx.arc(px, py, r, 0, Math.PI * 2); fx.fill();
+  // --- LAYER 2: Shimmering crushed gold-leaf cloud washes (Ref 3 漆画金箔 texture) ---
+  const goldPalette = ['#8F6628', '#C89B4C', '#E4BE73', '#F5DCA0', '#FFF6DA'];
+  const drawGoldFlake = (x, y, rad, alpha) => {{
+    const sides = 4 + Math.floor(rand() * 3);
+    const rot = rand() * Math.PI * 2;
+    fx.save();
+    fx.translate(x, y);
+    fx.rotate(rot);
+    fx.globalAlpha = alpha;
+    fx.fillStyle = goldPalette[Math.floor(Math.pow(rand(), 0.75) * goldPalette.length)];
+    fx.beginPath();
+    for (let s = 0; s < sides; s++) {{
+      const a = (s / sides) * Math.PI * 2;
+      const rr = rad * (0.55 + rand() * 0.72);
+      const vx = Math.cos(a) * rr, vy = Math.sin(a) * rr * (0.65 + rand() * 0.5);
+      if (s === 0) fx.moveTo(vx, vy); else fx.lineTo(vx, vy);
     }}
-  }}
-
-  for (let i = 0; i < 420; i++) {{
-    const ang = rand() * Math.PI * 2;
-    const dist = 165 + Math.pow(rand(), 0.72) * 235;
-    const x = 924 + Math.cos(ang) * dist;
-    const y = 318 + Math.sin(ang) * dist * 0.82;
-    if (inTextSafe(x, y)) continue;
-    const s = 0.8 + rand() * 2.5;
-    const a = (1 - (dist - 165) / 255) * (0.14 + rand() * 0.42);
-    fx.fillStyle = rand() < 0.7 ? `rgba(232, 196, 118, ${{a}})` : `rgba(244, 224, 178, ${{a}})`;
-    fx.fillRect(x, y, s, s * (0.7 + rand() * 0.6));
-  }}
-
-  const petalColors = [
-    'rgba(222, 118, 112, 0.78)',
-    'rgba(242, 186, 178, 0.72)',
-    'rgba(235, 199, 126, 0.80)',
-    'rgba(92, 184, 172, 0.68)',
-    'rgba(248, 236, 214, 0.74)'
-  ];
-  for (let i = 0; i < 60; i++) {{
-    const cluster = rand() < 0.82;
-    const x = cluster ? 610 + rand() * 620 : 60 + rand() * 540;
-    const y = cluster ? 60 + rand() * 490 : 85 + rand() * 455;
+    fx.closePath();
+    fx.fill();
+    fx.restore();
+  }};
+  for (let i = 0; i < 2300; i++) {{
+    const u = rand(), v = rand();
+    const n = fbm(u * 6.0 + 2.4, v * 3.8 + 1.1, 4);
+    const dx = (u - 0.722) * 1.45, dy = (v - 0.495);
+    const dist = Math.sqrt(dx * dx + dy * dy);
+    const haloRing = Math.exp(-Math.pow((dist - 0.34) * 4.8, 2));
+    const lowerWave = Math.exp(-Math.pow((v - (0.86 - u * 0.34)) * 4.8, 2)) * (0.40 + u * 0.92);
+    const cornerDrift = Math.exp(-Math.pow((u - 0.92) * 3.6, 2) - Math.pow((v - 0.22) * 3.6, 2));
+    const topLeftHint = Math.exp(-Math.pow((u - 0.08) * 5.2, 2) - Math.pow((v - 0.16) * 5.2, 2)) * 0.45;
+    const density = Math.max(haloRing * 0.98, lowerWave * 0.90, cornerDrift * 0.76, topLeftHint) * n;
+    if (rand() > density * 1.42) continue;
+    const x = u * 1280, y = v * 640;
     if (inTextSafe(x, y) || inCornerSafe(x, y)) continue;
-    const w = 4 + rand() * 9.5, h = 2.2 + rand() * 4.2;
+    drawGoldFlake(x, y, 1.0 + rand() * 3.0, 0.20 + Math.min(0.74, density * 0.84));
+  }}
+
+  // --- LAYER 3: Painterly dry-brush pearlescent starlight silk ribbon (Ref 2 motion) ---
+  const cubic = (p0, p1, p2, p3, t) => {{
+    const mt = 1 - t;
+    return [
+      mt*mt*mt*p0[0] + 3*mt*mt*t*p1[0] + 3*mt*t*t*p2[0] + t*t*t*p3[0],
+      mt*mt*mt*p0[1] + 3*mt*mt*t*p1[1] + 3*mt*t*t*p2[1] + t*t*t*p3[1],
+    ];
+  }};
+  const sampleRibbon = t => {{
+    if (t < 0.48) return cubic([-30, 502], [175, 488], [312, 424], [568, 372], t / 0.48);
+    return cubic([568, 372], [748, 336], [886, 482], [1320, 186], (t - 0.48) / 0.52);
+  }};
+  // Soft luminous under-bloom
+  fx.save();
+  fx.globalCompositeOperation = 'screen';
+  for (let pass = 0; pass < 3; pass++) {{
+    fx.beginPath();
+    for (let s = 0; s <= 120; s++) {{
+      const [px, py] = sampleRibbon(s / 120);
+      if (s === 0) fx.moveTo(px, py); else fx.lineTo(px, py);
+    }}
+    const rg = fx.createLinearGradient(0, 500, 1280, 180);
+    rg.addColorStop(0, 'rgba(86, 175, 165, 0.03)');
+    rg.addColorStop(0.32, 'rgba(238, 224, 194, 0.14)');
+    rg.addColorStop(0.62, 'rgba(250, 228, 176, 0.22)');
+    rg.addColorStop(1, 'rgba(218, 114, 92, 0.03)');
+    fx.strokeStyle = rg;
+    fx.lineWidth = [68, 38, 16][pass];
+    fx.lineCap = 'round';
+    fx.stroke();
+  }}
+  // 28 fine dry-brush translucent silk strands
+  for (let st = 0; st < 28; st++) {{
+    const offset = (st - 13.5) * 2.15 + (rand() - 0.5) * 1.4;
+    const isGold = st % 5 === 0, isTeal = st % 7 === 3;
+    const baseA = 0.05 + rand() * 0.14;
+    fx.beginPath();
+    const steps = 110;
+    for (let s = 0; s <= steps; s++) {{
+      const t = s / steps;
+      const [px, py] = sampleRibbon(t);
+      const [nx, ny] = sampleRibbon(Math.min(1, t + 0.008));
+      const dx = nx - px, dy = ny - py;
+      const dl = Math.hypot(dx, dy) || 1;
+      const taper = 0.6 + 0.75 * Math.sin(t * Math.PI);
+      const wobble = Math.sin(t * 22 + st * 0.7) * 2.2;
+      const ox = (-dy / dl) * (offset * taper + wobble);
+      const oy = (dx / dl) * (offset * taper + wobble);
+      if (s === 0) fx.moveTo(px + ox, py + oy); else fx.lineTo(px + ox, py + oy);
+    }}
+    const sg = fx.createLinearGradient(0, 500, 1280, 180);
+    const rgb = isGold ? '245,214,142' : (isTeal ? '110,204,192' : '250,242,226');
+    sg.addColorStop(0, `rgba(${{rgb}},0)`);
+    sg.addColorStop(0.24, `rgba(${{rgb}},${{baseA*0.8}})`);
+    sg.addColorStop(0.58, `rgba(${{rgb}},${{baseA*1.35}})`);
+    sg.addColorStop(0.88, `rgba(${{rgb}},${{baseA*0.7}})`);
+    sg.addColorStop(1, `rgba(${{rgb}},0)`);
+    fx.strokeStyle = sg;
+    fx.lineWidth = 0.55 + rand() * 1.15;
+    fx.stroke();
+  }}
+  // Starlight sparks clinging along ribbon
+  for (let i = 0; i < 160; i++) {{
+    const t = rand();
+    const [px, py] = sampleRibbon(t);
+    const sx = px + (rand() - 0.5) * 56;
+    const sy = py + (rand() - 0.5) * 56;
+    if (inTextSafe(sx, sy) || inCornerSafe(sx, sy)) continue;
+    const r = rand() < 0.8 ? 0.6 + rand() * 1.2 : 1.5 + rand() * 1.4;
+    fx.fillStyle = rand() < 0.45 ? `rgba(255,244,214,${{0.35 + rand()*0.55}})` : `rgba(235,204,132,${{0.32 + rand()*0.5}})`;
+    fx.beginPath(); fx.arc(sx, sy, r, 0, Math.PI * 2); fx.fill();
+  }}
+  fx.restore();
+
+  // --- Delicate starfield dust across sky ---
+  for (let i = 0; i < 290; i++) {{
+    const x = rand() * 1280, y = rand() * 640;
+    if (inTextSafe(x, y) && rand() < 0.78) continue;
+    const r = rand() < 0.88 ? 0.5 + rand() * 1.1 : 1.5 + rand() * 1.4;
+    const a = 0.16 + rand() * 0.56;
+    fx.fillStyle = rand() < 0.38 ? `rgba(238, 208, 138, ${{a}})` : `rgba(250, 246, 236, ${{a}})`;
+    fx.beginPath(); fx.arc(x, y, r, 0, Math.PI * 2); fx.fill();
+  }}
+
+  // --- Midground crisp drifting vermilion / blush / gold / jade petals ---
+  const petalColors = [
+    'rgba(222, 118, 112, 0.82)',
+    'rgba(244, 188, 178, 0.78)',
+    'rgba(238, 202, 126, 0.84)',
+    'rgba(92, 188, 176, 0.72)',
+    'rgba(250, 238, 218, 0.80)'
+  ];
+  for (let i = 0; i < 72; i++) {{
+    const cluster = rand() < 0.84;
+    const x = cluster ? 610 + rand() * 620 : 60 + rand() * 540;
+    const y = cluster ? 58 + rand() * 500 : 85 + rand() * 450;
+    if (inTextSafe(x, y) || inCornerSafe(x, y)) continue;
+    const w = 3.8 + rand() * 10, h = 2.0 + rand() * 4.4;
     fx.save();
     fx.translate(x, y);
     fx.rotate(rand() * Math.PI * 2);
     fx.fillStyle = petalColors[Math.floor(rand() * petalColors.length)];
     fx.beginPath();
     fx.moveTo(-w, 0);
-    fx.quadraticCurveTo(0, -h * 1.4, w, 0);
-    fx.quadraticCurveTo(0, h * 1.2, -w, 0);
+    fx.quadraticCurveTo(0, -h * 1.45, w, 0);
+    fx.quadraticCurveTo(0, h * 1.25, -w, 0);
     fx.fill();
     fx.restore();
   }}
 
+  // --- LAYER 4: Soft blurred foreground depth-of-field petals & light orbs ---
+  const fg = document.getElementById('fgDof').getContext('2d');
+  const fgSpots = [
+    [118, 568, 24, 'rgba(238, 198, 126, 0.34)'],
+    [540, 588, 18, 'rgba(222, 112, 102, 0.32)'],
+    [1228, 86, 26, 'rgba(244, 214, 152, 0.30)'],
+    [1214, 562, 22, 'rgba(88, 184, 172, 0.28)'],
+    [716, 46, 20, 'rgba(244, 192, 178, 0.30)'],
+    [42, 210, 22, 'rgba(86, 172, 168, 0.22)'],
+  ];
+  for (const [x, y, s, col] of fgSpots) {{
+    fg.save();
+    fg.translate(x, y);
+    fg.rotate(rand() * Math.PI);
+    fg.fillStyle = col;
+    fg.beginPath();
+    fg.ellipse(0, 0, s * 1.4, s * 0.65, 0, 0, Math.PI * 2);
+    fg.fill();
+    fg.restore();
+  }}
+
+  // --- LAYER 5: Authentic cotton/washi paper fibers ---
+  const pctx = document.getElementById('paper').getContext('2d');
+  for (let i = 0; i < 640; i++) {{
+    const x = rand() * 1280, y = rand() * 640;
+    const len = 10 + rand() * 38;
+    const ang = rand() * Math.PI;
+    const cpx = x + Math.cos(ang + 0.35) * len * 0.5;
+    const cpy = y + Math.sin(ang + 0.35) * len * 0.5;
+    const ex = x + Math.cos(ang) * len, ey = y + Math.sin(ang) * len;
+    pctx.strokeStyle = rand() < 0.70
+      ? `rgba(246, 236, 216, ${{0.035 + rand() * 0.055}})`
+      : `rgba(232, 198, 126, ${{0.04 + rand() * 0.06}})`;
+    pctx.lineWidth = 0.45 + rand() * 0.55;
+    pctx.beginPath();
+    pctx.moveTo(x, y);
+    pctx.quadraticCurveTo(cpx, cpy, ex, ey);
+    pctx.stroke();
+  }}
+
+  // --- LAYER 6: Fine warm analog film grain ---
   const gctx = document.getElementById('grain').getContext('2d');
   const imgData = gctx.createImageData(1280, 640);
   const d = imgData.data;
   for (let i = 0; i < d.length; i += 4) {{
-    const v = 112 + Math.floor((rand() - 0.5) * 64);
-    d[i] = v; d[i+1] = v; d[i+2] = v; d[i+3] = 26;
+    const n = (rand() - 0.5) * 84;
+    const v = 122 + Math.floor(n);
+    d[i] = Math.min(255, Math.max(0, v + 4));
+    d[i+1] = Math.min(255, Math.max(0, v + 1));
+    d[i+2] = Math.min(255, Math.max(0, v - 3));
+    d[i+3] = 40;
   }}
   gctx.putImageData(imgData, 0, 0);
 }})();
