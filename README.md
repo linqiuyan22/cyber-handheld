@@ -1,4 +1,6 @@
-<!-- 封面图暂留空位，后续换更合心意的版本 -->
+<p align="center">
+  <img src="docs/assets/cover-github.png" alt="cyber-handheld 赛博掌机" width="100%" />
+</p>
 
 <h1 align="center">赛博掌机 · cyber-handheld</h1>
 
@@ -8,11 +10,10 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/license-MIT-F2C900?style=flat-square&labelColor=0B0E13" alt="MIT License"/>
-  <img src="https://img.shields.io/badge/python-3.10+-00B8FF?style=flat-square&labelColor=0B0E13" alt="Python 3.10+"/>
-  <img src="https://img.shields.io/badge/screencap-11ms_IPC-36D399?style=flat-square&labelColor=0B0E13" alt="11ms IPC"/>
-  <img src="https://img.shields.io/badge/GPU_OCR-360ms_DML-00B8FF?style=flat-square&labelColor=0B0E13" alt="360ms DirectML OCR"/>
-  <img src="https://img.shields.io/badge/status-v0.1_Xmas_Preview-FF4D4F?style=flat-square&labelColor=0B0E13" alt="v0.1 Xmas Preview"/>
+  <img src="https://img.shields.io/badge/license-MIT-E7C986?style=flat-square&labelColor=0D1E35" alt="MIT License"/>
+  <img src="https://img.shields.io/badge/python-3.10+-56AFA5?style=flat-square&labelColor=0D1E35" alt="Python 3.10+"/>
+  <img src="https://img.shields.io/badge/screencap-11ms_IPC-F4E0B5?style=flat-square&labelColor=0D1E35" alt="11ms IPC"/>
+  <img src="https://img.shields.io/badge/GPU_OCR-360ms_DML-E47A63?style=flat-square&labelColor=0D1E35" alt="360ms DirectML OCR"/>
 </p>
 
 ---
@@ -21,20 +22,20 @@
 
 很多游戏自动化项目只有两种：一种是冷冰冰的代打死脚本，另一种是截一张图等 0.8 秒、识一次字等 10 秒、烧 Token 烧到肉疼的慢动作 Agent。
 
-**赛博掌机（`cyber-handheld`）**想做个好玩点的东西：
+**赛博掌机（`cyber-handheld`）** 想做的事情很简单：
 
-> **不用多买备用机，直接在电脑里给自家 AI 伙伴（小机）配一台专属安卓掌机。**  
-> 手和眼借开源底座压到毫秒级，平时本地 `<0.5 ms` 像素盯屏不花钱；开打前自己翻社区攻略和开源地图数据，真要拍板或写打法的时候再叫小机自己来。**不是脚本替它玩，是给它一套顺手的手柄和说明书。**
+> **不用多买一台备用机，直接在电脑里给自家 AI 伙伴（小机）配一台专属安卓掌机。**  
+> 手和眼借开源底座压到毫秒级，平时本地 `<0.5 ms` 像素盯屏不花钱；开打前自己翻公开 Wiki 和开源地形数据，真要拍板或写打法的时候再叫小机自己来。**不是脚本替它玩，是给它一套顺手的手柄和说明书。**
 
 而且**不止明日方舟**。模拟器本身就是一台完整的安卓手机，换个 Wiki 源就能查别的游戏攻略，换个小适配器就能接其他手游、签到或者日常 App。
 
 ---
 
-## 实测数据（同一台笔记本真机跑出来的）
+## 工程实测（同一台笔记本真机 benchmark）
 
 环境：Windows 11 + **MuMu 模拟器 15** + **RTX 3050 Ti Laptop GPU** + Python 3.12。
 
-### 截屏、识字与盯屏速度
+### 1. 截屏、识字与盯屏速度
 
 | 环节 | 旧做法 | 现在 | 实测提速 |
 |---|---:|---:|---:|
@@ -44,45 +45,24 @@
 | 右上角 ROI OCR | 默认 CPU `4,751 ms` | DirectML GPU **`292.6 ms`**（最快 `270.1 ms`） | **16.2×** |
 | 常驻后台 `/inspect` | 每次冷启动 3–10 s | 热启动含截屏 **`344.6–364.8 ms`** | 零冷启动 |
 | 战斗/对话气泡盯屏 | 扫 OCR `4.7 s/次` | 像素/HUD 快检 **`< 0.5 ms`** | **>9,000×** |
-| 战前自动排阵 | 手写 JSON | `planner.py` **`6.3–13.4 ms`**（后台缓存态 `33.5 ms`） | 开局秒出方案 |
+| 战前排阵与格子校验 | 手写 JSON | `planner.py` **`6.3–13.4 ms`**（后台缓存态 `33.5 ms`） | 开局秒出参考阵 |
 
-### 公开 Wiki 攻略源连通性（预置 5 家）
+### 2. 公开 Wiki 攻略源连通性（预置 5 家）
 
-| 游戏 | Wiki 源 | 实测查询 | 状态 | 备注 |
-|---|---|---|---|---|
-| **明日方舟** | `prts.wiki`（森空岛资助） | `0-4` / `0-6` / `0-7` | **200 OK** | 同步拉取 `prts.maa.plus` 社区参考 |
-| **FGO** | `fgo.wiki`（Mooncell） | `阿尔托莉雅` | **200 OK** | 搜索与正文即通 |
-| **原神** | `wiki.biligame.com/ys` | `蒙德` | **200 OK** | 首请求即通 |
-| **崩坏：星穹铁道** | `wiki.biligame.com/sr` | `三月七` | **567 限流** | 连续快查触发 B 站防频，需间隔/缓存 |
-| **重返未来：1999** | `wiki.biligame.com/reverse1999` | `十四行诗` | **567 限流** | 同上（单次独立请求返回 200） |
+| 游戏 | Wiki 源 | HTTP 状态 | 备注 |
+|---|---|---|---|
+| **明日方舟** | `prts.wiki`（森空岛资助） | **200 OK** | 同步拉取 `prts.maa.plus` 社区参考 |
+| **FGO** | `fgo.wiki`（Mooncell） | **200 OK** | 搜索与正文即通 |
+| **原神** | `wiki.biligame.com/ys` | **200 OK** | 首请求即通 |
+| **崩坏：星穹铁道** | `wiki.biligame.com/sr` | **567 限流** | 连续快查触发 B 站防频，需间隔/缓存 |
+| **重返未来：1999** | `wiki.biligame.com/reverse1999` | **567 限流** | 同上（单次独立请求返回 200） |
 
-### 实机战绩（从 `0-3` 一路推到 `0-7`）
-
-| 关卡 | 模式 | 打法来源 | 结果 | 关键数据 |
-|---|---|---|---|---|
-| `0-3 追击` | 演习 | 5 人示例 | **★★★ 通关** | `MumuExtras 12 ms`，0 警告 |
-| `TR-3 精确打击` | 教学 | 引导 + 执行 | **首通**（获 `杰西卡`） | 解锁 `0-4` |
-| `0-4 混战` | 正式 | 8 人预设 | **★★★ 首通**（源石 +1） | `8/8` 部署，`MumuExtras 12 ms`，解锁 `TR-4` |
-| `TR-4 小队先锋` | 教学 | 引导 + 实机 | **首通**（获 `芬`） | 解锁 `0-5` |
-| `0-5 腐化` | 正式 | 实机通关 | **首通**（地图蓝标） | 解锁 `0-6` |
-| **`0-6 强击`** | **正式** | **纯自动排阵（`6.3 ms`）** | **首通**（解锁 `TR-5`） | `8/8` 部署，`87.67 s`，`MumuExtras 13 ms`，0 报错 / 0 警告 |
-| `TR-5 源石技艺` | 教学 | 引导 + `<0.5 ms` 快检 | **首通**（获 `杜林`） | 解锁 `0-7` |
-| **`0-7 感染`** | **正式** | **纯自动排阵（`13.4 ms`）** | **首通（博士 LV 1 → 2）** | `8/8` 部署，`84.25 s`，`MumuExtras 12 ms`，0 报错 / 0 警告，解锁 **`TR-6`** |
-
-<sub>* 诚实备注：`0-6` 的结算截图当时刚好撞上过场黑帧，没拍到星级角标；后来加上了非黑帧等待逻辑，`0-7` 已经正常抓到结算升级画面。</sub>
-
-### 实机截图
+### 3. 实机演示（冒烟测试）
 
 <table>
   <tr>
-    <td width="33%"><img src="docs/assets/demo-android-home.png" alt="MuMu 安卓桌面通用 inspect"/><br/><sub><b>不止方舟</b>：MuMu 安卓桌面通用 <code>inspect</code>，识别出 28 个图标与文字</sub></td>
-    <td width="33%"><img src="docs/assets/demo-arknights-04-3star.png" alt="0-4 三星首通"/><br/><sub><b>0-4 混战</b>：三星首通，源石 +1</sub></td>
-    <td width="33%"><img src="docs/assets/demo-arknights-tr4-battle.png" alt="TR-4 小队先锋"/><br/><sub><b>TR-4 小队先锋</b>：双先锋防线，通关拿 <code>芬</code></sub></td>
-  </tr>
-  <tr>
-    <td width="33%"><img src="docs/assets/demo-arknights-06-battle.png" alt="0-6 双线自动排阵"/><br/><sub><b>0-6 强击</b>：零手写，双线先锋 + 中央防空实时部署</sub></td>
-    <td width="33%"><img src="docs/assets/demo-arknights-07-battle.png" alt="0-7 反向走廊自动排阵"/><br/><sub><b>0-7 感染</b>：自动判右朝向 + 术师提前克重甲</sub></td>
-    <td width="33%"><img src="docs/assets/demo-arknights-map-tr6-unlocked.png" alt="TR-6 已解锁地图"/><br/><sub><b>当前进度</b>：<code>0-6 → TR-5 → 0-7</code> 全蓝标，<code>TR-6</code> 已解锁</sub></td>
+    <td width="50%"><img src="docs/assets/demo-android-home.png" alt="MuMu 安卓桌面通用 inspect"/><br/><sub><b>不止方舟</b>：MuMu 安卓桌面通用 <code>inspect</code>，自动识别桌面应用图标与文字（28 个元素）</sub></td>
+    <td width="50%"><img src="docs/assets/demo-arknights-06-battle.png" alt="明日方舟自动排阵实机冒烟测试"/><br/><sub><b>战斗插件冒烟测试</b>：读取开源地形与航线自动生成双线阵型并校验格子，交由 <code>MumuExtras 12–13ms</code> 执行（早期关卡仅用于验证底座链路，高难关建议让自家小机写 <code>playbook</code> 自己决策）</sub></td>
   </tr>
 </table>
 
@@ -131,15 +111,15 @@ python play.py bench
 python play.py serve --port 18765
 ```
 
-**让小机自己打一关明日方舟：**
+**让自家小机写打法、自己试跑：**
 
 ```bash
-# 先查地图/攻略并生成初版阵型（不消耗理智）
-python play.py plan --game arknights --stage 0-7
+# 先查地图/攻略并生成参考阵（不消耗理智）
+python play.py plan --game arknights --stage <STAGE_ID>
 
-# 小机把自己的思路写成 my_plan.json，先演习试跑，再决定要不要正式开推
-python play.py run --game arknights --stage 0-7 --playbook my_plan.json --mode practice
-python play.py run --game arknights --stage 0-7 --playbook my_plan.json --formal
+# 小机把自己的思路写成 my_plan.json，先演习验证，再决定是否正式开打
+python play.py run --game arknights --stage <STAGE_ID> --playbook my_plan.json --mode practice
+python play.py run --game arknights --stage <STAGE_ID> --playbook my_plan.json --formal
 ```
 
 **玩别的手游或安卓 App（接任意 OpenAI 兼容视觉模型）：**
@@ -150,25 +130,24 @@ set OPENAI_MODEL=gpt-4o-mini
 python play.py run --game generic --goal "点掉公告弹窗并进入主界面" --watch-sec 20
 ```
 
-详细搭台、**给小机直接用的掌机速查卡**、以及 **9 个真机踩坑实录**，都在 **[docs/TUTORIAL.md](docs/TUTORIAL.md)**。
+详细搭台、**给小机直接用的掌机速查卡**、以及 **9 个真机开发踩坑**，都在 **[docs/TUTORIAL.md](docs/TUTORIAL.md)**。
 
 ---
 
-## 坦白局：v0.1 现在能干嘛、还缺啥
+## 坦白局：v0.1 边界与后续方向
 
-**已经真机跑通：**
+**当前已验证：**
 - [x] `maafw` / `MuMu NemuIpc` 毫秒级截图触控（11–17 ms）
 - [x] DirectML GPU 加速 OCR（`10,340 ms → 360 ms`）+ `<0.5 ms` 像素快检
 - [x] 常驻本地掌机服务 `play.py serve`（`/health`、`/inspect`、`/guide`、`/plan`、`/playbook/validate`、`/run`、`/memory`、`/memory/review`、`/tap`、`/swipe`）
-- [x] 支持小机提交自己的 `playbook.json` / `copilot.json`（`--playbook` 或 `POST /run`），开打前本地强校验格子合法性
-- [x] 5 家公开 Wiki + `prts.maa.plus` 社区参考 + 通用多通道排阵器
-- [x] 明日方舟实机推通 `0-3` → `TR-3` → `0-4` → `TR-4` → `0-5` → `0-6` → `TR-5` → `0-7`（已解锁 `TR-6`）
+- [x] 支持小机提交自定义 `playbook.json` / `copilot.json`（`--playbook` 或 `POST /run`），开打前本地强校验格子合法性
+- [x] 5 家公开 Wiki + `prts.maa.plus` 社区参考 + 通用多通道地形排阵器
 - [x] `SafetyGuard` 只拦真钱支付，放行小机自己账号的抽卡、寻访、消耗理智和商店
 
-**后续还可以继续补：**
+**后续还可以继续做：**
 - [ ] 自动读取账号实际干员列表与练度，替换默认干员池
 - [ ] `BWIKI` 高频连查限流退避与请求队列
-- [ ] 补齐 `FGO`、`星铁` 等更多游戏的轻量化适配器
+- [ ] 补齐 `FGO`、`星铁` 等更多游戏的轻量化适配器，以及签到、听歌、逛社区等日常安卓工具
 
 ---
 
